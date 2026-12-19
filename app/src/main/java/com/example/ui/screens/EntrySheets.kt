@@ -82,6 +82,7 @@ fun AddEditTransactionSheet(
     language: AppLanguage,
     currency: AppCurrency,
     isBusy: Boolean,
+    initialType: TransactionType = TransactionType.EXPENSE,
     onDismiss: () -> Unit,
     onSave: (
         existingId: String?,
@@ -97,8 +98,8 @@ fun AddEditTransactionSheet(
     val extended = LocalLedgerColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var type by remember(existing) {
-        mutableStateOf(existing?.parsedType() ?: TransactionType.EXPENSE)
+    var type by remember(existing, initialType) {
+        mutableStateOf(existing?.parsedType() ?: initialType)
     }
     var amountText by remember(existing) {
         mutableStateOf(
@@ -107,8 +108,14 @@ fun AddEditTransactionSheet(
             } ?: ""
         )
     }
-    var category by remember(existing) {
-        mutableStateOf(existing?.parsedCategory() ?: TransactionCategory.FOOD)
+    var category by remember(existing, initialType) {
+        mutableStateOf(
+            existing?.parsedCategory() ?: if (initialType == TransactionType.INCOME) {
+                TransactionCategory.SALARY_FREELANCE
+            } else {
+                TransactionCategory.FOOD
+            }
+        )
     }
     var paymentMethod by remember(existing) {
         mutableStateOf(existing?.parsedPaymentMethod() ?: PaymentMethod.CASH)
@@ -261,6 +268,33 @@ fun AddEditTransactionSheet(
                     .fillMaxWidth()
                     .testTag("transaction_amount_input")
             )
+
+            // Quick amount increment chips for fast entry
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(100, 500, 1000, 5000).forEach { step ->
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val current = parseAmountInput(amountText) ?: 0.0
+                            val updated = (current + step).coerceAtMost(1_000_000_000.0)
+                            amountText = if (updated % 1.0 == 0.0) {
+                                updated.toLong().toString()
+                            } else {
+                                updated.toString()
+                            }
+                            amountError = false
+                        },
+                        label = { Text("+${currency.symbol}$step") },
+                        modifier = Modifier.testTag("quick_amount_$step")
+                    )
+                }
+            }
 
             // Category chips
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

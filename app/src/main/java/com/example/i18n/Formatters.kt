@@ -148,3 +148,24 @@ fun formatSyncTime(millis: Long, language: AppLanguage): String {
     return SimpleDateFormat("d MMM, h:mm a", locale).format(Date(millis))
 }
 
+fun formatShortMonth(year: Int, monthZeroBased: Int, language: AppLanguage): String {
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, monthZeroBased)
+        set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val locale = if (language == AppLanguage.BN) Locale("bn", "BD") else Locale.ENGLISH
+    return SimpleDateFormat("MMM", locale).format(cal.time)
+}
+
+fun formatMoneyMaybeMasked(
+    amount: Double,
+    currency: AppCurrency,
+    masked: Boolean,
+    showSign: Boolean = false,
+    isPositive: Boolean = true
+): String {
+    return if (masked) "${currency.symbol}•••••" else formatMoney(amount, currency, showSign, isPositive)
+}
+
+

@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Handshake
@@ -50,6 +50,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -68,7 +69,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -80,26 +80,39 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.data.AppThemeMode
 import com.example.data.BackupCodec
 import com.example.data.BackupPayload
 import com.example.data.FinanceRepository
+import com.example.data.PremiumPreferences
+import com.example.data.StatementExporter
 import com.example.data.authStateFlow
 import com.example.data.signOut
+import com.example.i18n.AppStrings
+import com.example.i18n.normalizeDigits
+import com.example.i18n.sanitizeAmountInput
 import com.example.i18n.stringsFor
+import com.example.model.AppCurrency
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
 import com.example.model.LedgerEntryDoc
 import com.example.model.TransactionDoc
+import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.FinanceViewModel
 import com.example.ui.StatusFeedback
+import com.example.ui.components.AdBanner
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.screens.AddEditLedgerEntrySheet
 import com.example.ui.screens.AddEditTransactionSheet
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.LedgerScreen
+import com.example.ui.screens.PrivacyPolicySheet
+import com.example.ui.screens.ReferralSheet
 import com.example.ui.screens.SettingsSheet
 import com.example.ui.screens.SettleContactDialog
 import com.example.ui.screens.TransactionsScreen
@@ -116,6 +129,8 @@ import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.google.android.gms.ads.MobileAds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,16 +145,30 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { MobileAds.initialize(applicationContext) {} }
+        }
         setContent {
-            HisabKhataTheme {
-                AppNavigation()
+            val premiumPrefs = remember { PremiumPreferences(applicationContext) }
+            val prefsState by premiumPrefs.state.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (prefsState.themeMode) {
+                AppThemeMode.SYSTEM -> systemDark
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+            HisabKhataTheme(darkTheme = darkTheme) {
+                AppNavigation(premiumPrefs = premiumPrefs)
             }
         }
     }
 }
 
 @Composable
-fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+fun AppNavigation(
+    premiumPrefs: PremiumPreferences,
+    auth: FirebaseAuth = Firebase.auth
+) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
 
@@ -150,7 +179,8 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
             MainLedgerApp(
                 currentUserId = user.uid,
                 userDisplayName = user.displayName ?: user.email ?: "User",
-                userEmail = user.email ?: user.displayName ?: user.uid
+                userEmail = user.email ?: user.displayName ?: user.uid,
+                premiumPrefs = premiumPrefs
             )
         }
     }
@@ -161,7 +191,8 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
 private fun MainLedgerApp(
     currentUserId: String,
     userDisplayName: String,
-    userEmail: String
+    userEmail: String,
+    premiumPrefs: PremiumPreferences
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -193,6 +224,7 @@ private fun MainLedgerApp(
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val prefsState by premiumPrefs.state.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val lastSyncedMillis by viewModel.lastSyncedMillis.collectAsStateWithLifecycle()
@@ -202,6 +234,7 @@ private fun MainLedgerApp(
     var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionDoc?>(null) }
+    var initialTransactionType by remember { mutableStateOf(TransactionType.EXPENSE) }
 
     var showLedgerSheet by remember { mutableStateOf(false) }
     var editingLedgerEntry by remember { mutableStateOf<LedgerEntryDoc?>(null) }
@@ -211,7 +244,11 @@ private fun MainLedgerApp(
 
     var settlingContact by remember { mutableStateOf<ContactLedgerSummary?>(null) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showPrivacyPolicySheet by remember { mutableStateOf(false) }
+    var showReferralSheet by remember { mutableStateOf(false) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
     var pendingRestore by remember { mutableStateOf<BackupPayload?>(null) }
+    val referralCode = remember(currentUserId) { PremiumPreferences.buildReferralCode(currentUserId) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -268,17 +305,44 @@ private fun MainLedgerApp(
         }
     }
 
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val currentModel = latestModel ?: return@rememberLauncherForActivityResult
+        val currentStrings = latestStrings
+        scope.launch {
+            runCatching {
+                val csv = StatementExporter.buildTransactionsCsv(
+                    transactions = currentModel.allTransactions,
+                    strings = currentStrings,
+                    currency = currentModel.currency
+                )
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Could not open CSV destination.")
+                    stream.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                }
+            }.onSuccess {
+                showSettingsSheet = false
+                viewModel.notifyCsvExported()
+            }.onFailure { err ->
+                viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
+            }
+        }
+    }
+
     LaunchedEffect(feedback, strings) {
         val current = feedback ?: return@LaunchedEffect
         val message = when (current) {
             StatusFeedback.ENTRY_SAVED -> strings.entrySavedSuccess
             StatusFeedback.ENTRY_DELETED -> strings.entryDeletedSuccess
             StatusFeedback.SETTLEMENT_SAVED -> strings.settlementSavedSuccess
-            StatusFeedback.DATA_RESET -> strings.dataResetSuccess
             StatusFeedback.DATA_CLEARED -> strings.dataClearedSuccess
             StatusFeedback.SYNC_SUCCESS -> strings.syncSuccess
             StatusFeedback.BACKUP_EXPORTED -> strings.backupExportSuccess
             StatusFeedback.BACKUP_RESTORED -> strings.backupRestoreSuccess
+            StatusFeedback.CSV_EXPORTED -> strings.csvExportSuccess
         }
         snackbarHostState.showSnackbar(message)
         viewModel.clearFeedback()
@@ -290,6 +354,19 @@ private fun MainLedgerApp(
         viewModel.clearErrorBanner()
     }
 
+    if (showBudgetDialog && model != null) {
+        BudgetLimitDialog(
+            currentBudget = prefsState.monthlyBudget,
+            currency = model.currency,
+            strings = strings,
+            onDismiss = { showBudgetDialog = false },
+            onSave = { newBudget ->
+                premiumPrefs.setMonthlyBudget(newBudget)
+                showBudgetDialog = false
+            }
+        )
+    }
+
     if (showTransactionSheet && model != null) {
         AddEditTransactionSheet(
             existing = editingTransaction,
@@ -297,6 +374,7 @@ private fun MainLedgerApp(
             language = model.language,
             currency = model.currency,
             isBusy = isBusy,
+            initialType = initialTransactionType,
             onDismiss = {
                 showTransactionSheet = false
                 editingTransaction = null
@@ -451,11 +529,23 @@ private fun MainLedgerApp(
             ledgerEntriesCount = model.allLedgerEntriesCount,
             language = model.language,
             currency = model.currency,
+            themeMode = prefsState.themeMode,
+            monthlyBudget = prefsState.monthlyBudget,
             strings = strings,
             isBusy = isBusy,
             isSyncing = isSyncing,
             lastSyncedMillis = lastSyncedMillis,
+            referralCode = referralCode,
+            referredByCode = prefsState.referredByCode,
             onDismiss = { showSettingsSheet = false },
+            onOpenReferral = {
+                showSettingsSheet = false
+                showReferralSheet = true
+            },
+            onOpenPrivacyPolicy = {
+                showSettingsSheet = false
+                showPrivacyPolicySheet = true
+            },
             onSyncNow = { viewModel.syncNow() },
             onExportBackup = {
                 val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -464,11 +554,17 @@ private fun MainLedgerApp(
             onRestoreBackup = {
                 restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
+            onExportCsv = {
+                val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                exportCsvLauncher.launch("hisabkhata_statement_$dateStamp.csv")
+            },
+            onSelectThemeMode = { premiumPrefs.setThemeMode(it) },
+            onEditBudget = {
+                showSettingsSheet = false
+                showBudgetDialog = true
+            },
             onToggleLanguage = { viewModel.toggleLanguage(model.language) },
             onSelectCurrency = { viewModel.setCurrency(it) },
-            onResetSampleData = {
-                viewModel.resetToSampleData { showSettingsSheet = false }
-            },
             onClearAllData = {
                 viewModel.clearAllData { showSettingsSheet = false }
             },
@@ -485,6 +581,31 @@ private fun MainLedgerApp(
         )
     }
 
+    if (showPrivacyPolicySheet) {
+        PrivacyPolicySheet(
+            language = language,
+            strings = strings,
+            onDismiss = { showPrivacyPolicySheet = false },
+            onCopiedFeedback = { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            }
+        )
+    }
+
+    if (showReferralSheet) {
+        ReferralSheet(
+            referralCode = referralCode,
+            appliedReferredBy = prefsState.referredByCode,
+            language = language,
+            strings = strings,
+            onApplyFriendCode = { code -> premiumPrefs.setReferredByCode(code) },
+            onFeedback = { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+            onDismiss = { showReferralSheet = false }
+        )
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
 
@@ -497,12 +618,10 @@ private fun MainLedgerApp(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_hisabkhata_logo_1797704690706),
+                                painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
                                 contentDescription = strings.appTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(36.dp)
                             )
                             Spacer(Modifier.width(10.dp))
                             Column {
@@ -547,47 +666,58 @@ private fun MainLedgerApp(
                 )
             },
             bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        NavigationBarItem(
-                            selected = currentTab == AppTab.DASHBOARD,
-                            onClick = { currentTab = AppTab.DASHBOARD },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentTab == AppTab.DASHBOARD) Icons.Filled.Dashboard else Icons.Outlined.Dashboard,
-                                    contentDescription = strings.tabDashboard
-                                )
-                            },
-                            label = { Text(strings.tabDashboard) },
-                            modifier = Modifier.testTag("nav_dashboard")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (model != null) {
+                        AdBanner(
+                            modifier = if (useNavRail) {
+                                Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                            } else {
+                                Modifier
+                            }
                         )
-                        NavigationBarItem(
-                            selected = currentTab == AppTab.TRANSACTIONS,
-                            onClick = { currentTab = AppTab.TRANSACTIONS },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentTab == AppTab.TRANSACTIONS) Icons.Filled.ReceiptLong else Icons.Outlined.ReceiptLong,
-                                    contentDescription = strings.tabTransactions
-                                )
-                            },
-                            label = { Text(strings.tabTransactions) },
-                            modifier = Modifier.testTag("nav_transactions")
-                        )
-                        NavigationBarItem(
-                            selected = currentTab == AppTab.LEDGER,
-                            onClick = { currentTab = AppTab.LEDGER },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentTab == AppTab.LEDGER) Icons.Filled.Handshake else Icons.Outlined.Handshake,
-                                    contentDescription = strings.tabLedger
-                                )
-                            },
-                            label = { Text(strings.tabLedger) },
-                            modifier = Modifier.testTag("nav_ledger")
-                        )
+                    }
+                    if (!useNavRail) {
+                        NavigationBar(
+                            windowInsets = WindowInsets.navigationBars,
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            NavigationBarItem(
+                                selected = currentTab == AppTab.DASHBOARD,
+                                onClick = { currentTab = AppTab.DASHBOARD },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (currentTab == AppTab.DASHBOARD) Icons.Filled.Dashboard else Icons.Outlined.Dashboard,
+                                        contentDescription = strings.tabDashboard
+                                    )
+                                },
+                                label = { Text(strings.tabDashboard) },
+                                modifier = Modifier.testTag("nav_dashboard")
+                            )
+                            NavigationBarItem(
+                                selected = currentTab == AppTab.TRANSACTIONS,
+                                onClick = { currentTab = AppTab.TRANSACTIONS },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (currentTab == AppTab.TRANSACTIONS) Icons.Filled.ReceiptLong else Icons.Outlined.ReceiptLong,
+                                        contentDescription = strings.tabTransactions
+                                    )
+                                },
+                                label = { Text(strings.tabTransactions) },
+                                modifier = Modifier.testTag("nav_transactions")
+                            )
+                            NavigationBarItem(
+                                selected = currentTab == AppTab.LEDGER,
+                                onClick = { currentTab = AppTab.LEDGER },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (currentTab == AppTab.LEDGER) Icons.Filled.Handshake else Icons.Outlined.Handshake,
+                                        contentDescription = strings.tabLedger
+                                    )
+                                },
+                                label = { Text(strings.tabLedger) },
+                                modifier = Modifier.testTag("nav_ledger")
+                            )
+                        }
                     }
                 }
             },
@@ -603,6 +733,7 @@ private fun MainLedgerApp(
                                 showLedgerSheet = true
                             } else {
                                 editingTransaction = null
+                                initialTransactionType = TransactionType.EXPENSE
                                 showTransactionSheet = true
                             }
                         },
@@ -728,8 +859,33 @@ private fun MainLedgerApp(
                                     AppTab.DASHBOARD -> DashboardScreen(
                                         model = state.data,
                                         strings = strings,
+                                        monthlyBudget = prefsState.monthlyBudget,
+                                        privacyMasked = prefsState.privacyMasked,
+                                        onTogglePrivacy = { premiumPrefs.togglePrivacyMasked() },
                                         onShiftMonth = viewModel::shiftDashboardMonth,
                                         onToggleAllTime = viewModel::toggleDashboardAllTime,
+                                        onQuickIncome = {
+                                            editingTransaction = null
+                                            initialTransactionType = TransactionType.INCOME
+                                            showTransactionSheet = true
+                                        },
+                                        onQuickExpense = {
+                                            editingTransaction = null
+                                            initialTransactionType = TransactionType.EXPENSE
+                                            showTransactionSheet = true
+                                        },
+                                        onQuickDue = {
+                                            editingLedgerEntry = null
+                                            prefillLedgerName = ""
+                                            prefillLedgerPhone = ""
+                                            prefillLedgerDirection = LedgerDirection.GIVEN
+                                            showLedgerSheet = true
+                                        },
+                                        onExportCsv = {
+                                            val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                            exportCsvLauncher.launch("hisabkhata_statement_$dateStamp.csv")
+                                        },
+                                        onEditBudget = { showBudgetDialog = true },
                                         onEditTransaction = { tx ->
                                             editingTransaction = tx
                                             showTransactionSheet = true
@@ -800,4 +956,65 @@ private fun readBoundedUtf8(input: java.io.InputStream, maxChars: Int): String {
         sb.append(buffer, 0, read)
     }
     return sb.toString()
+}
+
+@Composable
+private fun BudgetLimitDialog(
+    currentBudget: Double,
+    currency: AppCurrency,
+    strings: AppStrings,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit
+) {
+    var text by remember(currentBudget) {
+        mutableStateOf(
+            if (currentBudget > 0.0) {
+                if (currentBudget % 1.0 == 0.0) currentBudget.toLong().toString() else currentBudget.toString()
+            } else {
+                ""
+            }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.budgetDialogTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = strings.budgetDialogDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = sanitizeAmountInput(it) },
+                    label = { Text(strings.monthlyBudgetTitle) },
+                    prefix = { Text("${currency.symbol} ") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("budget_amount_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleaned = normalizeDigits(text).trim()
+                    val parsed = if (cleaned.isEmpty()) 0.0 else cleaned.toDoubleOrNull() ?: 0.0
+                    onSave(parsed.coerceIn(0.0, 1_000_000_000.0))
+                },
+                modifier = Modifier.testTag("save_budget_button")
+            ) {
+                Text(strings.confirm)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
 }

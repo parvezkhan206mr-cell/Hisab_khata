@@ -7,6 +7,7 @@ import com.example.data.BackupCodec
 import com.example.data.BackupPayload
 import com.example.data.FinanceRepository
 import com.example.i18n.endOfDayMillis
+import com.example.i18n.formatShortMonth
 import com.example.i18n.monthBoundsMillis
 import com.example.i18n.startOfDayMillis
 import com.example.model.AppCurrency
@@ -15,12 +16,14 @@ import com.example.model.CategoryBreakdown
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
 import com.example.model.LedgerEntryDoc
+import com.example.model.MonthlyTrendPoint
 import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
 import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.model.UserProfileDoc
+import com.example.model.WalletBalanceSummary
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.util.Calendar
 import kotlin.math.abs
@@ -91,18 +94,26 @@ data class FinanceDashboardUiModel(
     val filteredContacts: List<ContactLedgerSummary>,
     val totalReceivable: Double,
     val totalPayable: Double,
-    val netDueBalance: Double
+    val netDueBalance: Double,
+    val monthlyTrends: List<MonthlyTrendPoint>,
+    val selectedMonthExpense: Double,
+    val previousMonthExpense: Double,
+    val expenseChangePercent: Double?,
+    val savingsRatePercent: Int?,
+    val dailyAverageExpense: Double,
+    val daysRemainingInMonth: Int,
+    val walletBalances: List<WalletBalanceSummary>
 )
 
 enum class StatusFeedback {
     ENTRY_SAVED,
     ENTRY_DELETED,
     SETTLEMENT_SAVED,
-    DATA_RESET,
     DATA_CLEARED,
     SYNC_SUCCESS,
     BACKUP_EXPORTED,
-    BACKUP_RESTORED
+    BACKUP_RESTORED,
+    CSV_EXPORTED
 }
 
 class FinanceViewModel(
@@ -246,6 +257,72 @@ class FinanceViewModel(
             matchesQuery && matchesFilter
         }
 
+        val selectedMonthTx = transactions.filter { it.dateMillis in monthStart..monthEnd }
+        val selectedMonthExpense = selectedMonthTx
+            .filter { it.parsedType() == TransactionType.EXPENSE }
+            .sumOf { it.amount }
+
+        val prevCal = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
+        val (prevStart, prevEnd) = monthBoundsMillis(prevCal.get(Calendar.YEAR), prevCal.get(Calendar.MONTH))
+        val previousMonthExpense = transactions
+            .filter { it.dateMillis in prevStart..prevEnd && it.parsedType() == TransactionType.EXPENSE }
+            .sumOf { it.amount }
+
+        val expenseChangePercent = if (previousMonthExpense > 0.0) {
+            ((selectedMonthExpense - previousMonthExpense) / previousMonthExpense) * 100.0
+        } else {
+            null
+        }
+
+        val savingsRatePercent = if (dashboardIncome > 0.0) {
+            (((dashboardIncome - dashboardExpense) / dashboardIncome) * 100.0).toInt().coerceIn(-999, 100)
+        } else {
+            null
+        }
+
+        val nowCal = Calendar.getInstance()
+        val isCurrentCalendarMonth = selYear == nowCal.get(Calendar.YEAR) && selMonth == nowCal.get(Calendar.MONTH)
+        val totalDaysInSelectedMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val elapsedDays = if (isCurrentCalendarMonth) {
+            nowCal.get(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
+        } else {
+            totalDaysInSelectedMonth.coerceAtLeast(1)
+        }
+        val daysRemainingInMonth = if (isCurrentCalendarMonth) {
+            (totalDaysInSelectedMonth - nowCal.get(Calendar.DAY_OF_MONTH)).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val dailyAverageExpense = selectedMonthExpense / elapsedDays.toDouble()
+
+        val monthlyTrends = (5 downTo 0).map { offset ->
+            val pointCal = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
+            val pYear = pointCal.get(Calendar.YEAR)
+            val pMonth = pointCal.get(Calendar.MONTH)
+            val (pStart, pEnd) = monthBoundsMillis(pYear, pMonth)
+            val monthItems = transactions.filter { it.dateMillis in pStart..pEnd }
+            MonthlyTrendPoint(
+                year = pYear,
+                monthZeroBased = pMonth,
+                shortLabel = formatShortMonth(pYear, pMonth, language),
+                income = monthItems.filter { it.parsedType() == TransactionType.INCOME }.sumOf { it.amount },
+                expense = monthItems.filter { it.parsedType() == TransactionType.EXPENSE }.sumOf { it.amount },
+                isSelected = offset == 0
+            )
+        }
+
+        val walletBalances = PaymentMethod.entries.map { method ->
+            val methodItems = transactions.filter { it.parsedPaymentMethod() == method }
+            val mIncome = methodItems.filter { it.parsedType() == TransactionType.INCOME }.sumOf { it.amount }
+            val mExpense = methodItems.filter { it.parsedType() == TransactionType.EXPENSE }.sumOf { it.amount }
+            WalletBalanceSummary(
+                method = method,
+                income = mIncome,
+                expense = mExpense,
+                netBalance = mIncome - mExpense
+            )
+        }
+
         UiState.Success(
             FinanceDashboardUiModel(
                 language = language,
@@ -270,7 +347,15 @@ class FinanceViewModel(
                 filteredContacts = filteredContacts,
                 totalReceivable = totalReceivable,
                 totalPayable = totalPayable,
-                netDueBalance = netDueBalance
+                netDueBalance = netDueBalance,
+                monthlyTrends = monthlyTrends,
+                selectedMonthExpense = selectedMonthExpense,
+                previousMonthExpense = previousMonthExpense,
+                expenseChangePercent = expenseChangePercent,
+                savingsRatePercent = savingsRatePercent,
+                dailyAverageExpense = dailyAverageExpense,
+                daysRemainingInMonth = daysRemainingInMonth,
+                walletBalances = walletBalances
             )
         )
     }.stateIn(
@@ -281,7 +366,7 @@ class FinanceViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureProfileAndSeedIfFirstLaunch(currentUserId, displayName)
+            repository.ensureUserProfile(currentUserId, displayName)
                 .onFailure { err ->
                     _errorBanner.value = err.localizedMessage ?: "Failed to initialize profile"
                 }
@@ -589,21 +674,6 @@ class FinanceViewModel(
         }
     }
 
-    fun resetToSampleData(onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
-            _isBusy.value = true
-            repository.resetToSampleData(currentUserId)
-                .onSuccess {
-                    _feedback.value = StatusFeedback.DATA_RESET
-                    onComplete()
-                }
-                .onFailure { err ->
-                    _errorBanner.value = err.localizedMessage ?: "Failed to reset sample data"
-                }
-            _isBusy.value = false
-        }
-    }
-
     fun clearAllData(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             _isBusy.value = true
@@ -622,7 +692,7 @@ class FinanceViewModel(
     fun retryInitialization() {
         viewModelScope.launch {
             _errorBanner.value = null
-            repository.ensureProfileAndSeedIfFirstLaunch(currentUserId, displayName)
+            repository.ensureUserProfile(currentUserId, displayName)
                 .onFailure { err ->
                     _errorBanner.value = err.localizedMessage ?: "Retry failed"
                 }
@@ -655,6 +725,10 @@ class FinanceViewModel(
 
     fun notifyBackupExported() {
         _feedback.value = StatusFeedback.BACKUP_EXPORTED
+    }
+
+    fun notifyCsvExported() {
+        _feedback.value = StatusFeedback.CSV_EXPORTED
     }
 
     fun notifyBackupError(message: String) {

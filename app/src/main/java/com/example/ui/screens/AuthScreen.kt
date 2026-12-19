@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,9 +70,18 @@ fun AuthScreen(
     var language by remember { mutableStateOf(AppLanguage.EN) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
 
     val strings = stringsFor(language)
     val extended = LocalLedgerColors.current
+
+    if (showPrivacySheet) {
+        PrivacyPolicySheet(
+            language = language,
+            strings = strings,
+            onDismiss = { showPrivacySheet = false }
+        )
+    }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -106,12 +116,10 @@ fun AuthScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_hisabkhata_logo_1797704690706),
+                            painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
                             contentDescription = strings.appTitle,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(MaterialTheme.shapes.small),
-                            contentScale = ContentScale.Crop
+                            modifier = Modifier.size(46.dp),
+                            contentScale = ContentScale.Fit
                         )
                         Spacer(Modifier.width(10.dp))
                         Column {
@@ -247,6 +255,22 @@ fun AuthScreen(
                             text = strings.signInWithGoogle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TextButton(
+                        onClick = { showPrivacySheet = true },
+                        modifier = Modifier.testTag("auth_privacy_policy_button")
+                    ) {
+                        Text(
+                            text = strings.privacyPolicyLink,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

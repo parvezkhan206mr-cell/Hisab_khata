@@ -160,6 +160,22 @@ data class CategoryBreakdown(
     val percentage: Float
 )
 
+data class MonthlyTrendPoint(
+    val year: Int,
+    val monthZeroBased: Int,
+    val shortLabel: String,
+    val income: Double,
+    val expense: Double,
+    val isSelected: Boolean
+)
+
+data class WalletBalanceSummary(
+    val method: PaymentMethod,
+    val income: Double,
+    val expense: Double,
+    val netBalance: Double
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>

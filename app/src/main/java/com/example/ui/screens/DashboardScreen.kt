@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +30,8 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,9 +41,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -47,13 +55,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.i18n.AppStrings
-import com.example.i18n.formatMoney
+import com.example.i18n.formatMoneyMaybeMasked
 import com.example.i18n.formatMonthYear
 import com.example.model.TransactionDoc
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.MonthlyBudgetCard
+import com.example.ui.components.MonthlyCashflowBarChart
+import com.example.ui.components.QuickActionsRow
+import com.example.ui.components.SmartInsightsRow
 import com.example.ui.components.SpendingDonutChart
 import com.example.ui.components.TransactionRowCard
+import com.example.ui.components.WalletBalancesStrip
 import com.example.ui.theme.LocalLedgerColors
 import com.example.ui.theme.categoryColor
 import kotlin.math.roundToInt
@@ -62,8 +75,16 @@ import kotlin.math.roundToInt
 fun DashboardScreen(
     model: FinanceDashboardUiModel,
     strings: AppStrings,
+    monthlyBudget: Double,
+    privacyMasked: Boolean,
+    onTogglePrivacy: () -> Unit,
     onShiftMonth: (Int) -> Unit,
     onToggleAllTime: (Boolean) -> Unit,
+    onQuickIncome: () -> Unit,
+    onQuickExpense: () -> Unit,
+    onQuickDue: () -> Unit,
+    onExportCsv: () -> Unit,
+    onEditBudget: () -> Unit,
     onEditTransaction: (TransactionDoc) -> Unit,
     onSeeAllTransactions: () -> Unit,
     onOpenLedgerTab: () -> Unit,
@@ -96,33 +117,130 @@ fun DashboardScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            BalanceOverviewCard(model = model, strings = strings)
+                            BalanceOverviewCard(
+                                model = model,
+                                strings = strings,
+                                masked = privacyMasked,
+                                onTogglePrivacy = onTogglePrivacy
+                            )
+                            QuickActionsRow(
+                                strings = strings,
+                                onQuickIncome = onQuickIncome,
+                                onQuickExpense = onQuickExpense,
+                                onQuickDue = onQuickDue,
+                                onExportCsv = onExportCsv
+                            )
+                            MonthlyBudgetCard(
+                                spent = model.selectedMonthExpense,
+                                budgetLimit = monthlyBudget,
+                                daysRemaining = model.daysRemainingInMonth,
+                                currency = model.currency,
+                                strings = strings,
+                                masked = privacyMasked,
+                                onEditBudget = onEditBudget
+                            )
                             LedgerOverviewStrip(
                                 model = model,
                                 strings = strings,
+                                masked = privacyMasked,
                                 onClick = onOpenLedgerTab
                             )
                         }
-                        CategoryBreakdownCard(
-                            model = model,
-                            strings = strings,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            WalletBalancesStrip(
+                                wallets = model.walletBalances,
+                                currency = model.currency,
+                                strings = strings,
+                                masked = privacyMasked
+                            )
+                            SmartInsightsRow(
+                                dailyAverageExpense = model.dailyAverageExpense,
+                                expenseChangePercent = model.expenseChangePercent,
+                                currency = model.currency,
+                                strings = strings,
+                                masked = privacyMasked
+                            )
+                            MonthlyCashflowBarChart(
+                                trends = model.monthlyTrends,
+                                strings = strings
+                            )
+                            CategoryBreakdownCard(
+                                model = model,
+                                strings = strings,
+                                masked = privacyMasked
+                            )
+                        }
                     }
                 }
             } else {
                 item {
-                    BalanceOverviewCard(model = model, strings = strings)
+                    BalanceOverviewCard(
+                        model = model,
+                        strings = strings,
+                        masked = privacyMasked,
+                        onTogglePrivacy = onTogglePrivacy
+                    )
+                }
+                item {
+                    QuickActionsRow(
+                        strings = strings,
+                        onQuickIncome = onQuickIncome,
+                        onQuickExpense = onQuickExpense,
+                        onQuickDue = onQuickDue,
+                        onExportCsv = onExportCsv
+                    )
+                }
+                item {
+                    MonthlyBudgetCard(
+                        spent = model.selectedMonthExpense,
+                        budgetLimit = monthlyBudget,
+                        daysRemaining = model.daysRemainingInMonth,
+                        currency = model.currency,
+                        strings = strings,
+                        masked = privacyMasked,
+                        onEditBudget = onEditBudget
+                    )
+                }
+                item {
+                    WalletBalancesStrip(
+                        wallets = model.walletBalances,
+                        currency = model.currency,
+                        strings = strings,
+                        masked = privacyMasked
+                    )
+                }
+                item {
+                    SmartInsightsRow(
+                        dailyAverageExpense = model.dailyAverageExpense,
+                        expenseChangePercent = model.expenseChangePercent,
+                        currency = model.currency,
+                        strings = strings,
+                        masked = privacyMasked
+                    )
+                }
+                item {
+                    MonthlyCashflowBarChart(
+                        trends = model.monthlyTrends,
+                        strings = strings
+                    )
                 }
                 item {
                     LedgerOverviewStrip(
                         model = model,
                         strings = strings,
+                        masked = privacyMasked,
                         onClick = onOpenLedgerTab
                     )
                 }
                 item {
-                    CategoryBreakdownCard(model = model, strings = strings)
+                    CategoryBreakdownCard(
+                        model = model,
+                        strings = strings,
+                        masked = privacyMasked
+                    )
                 }
             }
 
@@ -173,6 +291,7 @@ fun DashboardScreen(
                         strings = strings,
                         language = model.language,
                         currency = model.currency,
+                        masked = privacyMasked,
                         onClick = { onEditTransaction(tx) }
                     )
                 }
@@ -260,13 +379,19 @@ private fun PeriodSelectorBar(
 @Composable
 private fun BalanceOverviewCard(
     model: FinanceDashboardUiModel,
-    strings: AppStrings
+    strings: AppStrings,
+    masked: Boolean,
+    onTogglePrivacy: () -> Unit
 ) {
     val extended = LocalLedgerColors.current
+    val savingsRate = model.savingsRatePercent
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = Color.Transparent
+        shape = MaterialTheme.shapes.extraLarge,
+        color = Color.Transparent,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp
     ) {
         Column(
             modifier = Modifier
@@ -276,16 +401,75 @@ private fun BalanceOverviewCard(
                         listOf(extended.heroGradientStart, extended.heroGradientEnd)
                     )
                 )
+                .drawBehind {
+                    // Subtle atmospheric fintech accent rings
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.08f),
+                        radius = size.width * 0.42f,
+                        center = Offset(size.width * 0.92f, -size.height * 0.12f)
+                    )
+                    drawCircle(
+                        color = Color(0xFF34D399).copy(alpha = 0.12f),
+                        radius = size.width * 0.28f,
+                        center = Offset(size.width * 0.05f, size.height * 1.05f)
+                    )
+                }
                 .padding(20.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = strings.netBalance,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                    if (savingsRate != null) {
+                        val isPositiveRate = savingsRate >= 0
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isPositiveRate) {
+                                Color(0xFF34D399).copy(alpha = 0.24f)
+                            } else {
+                                Color(0xFFFB7185).copy(alpha = 0.26f)
+                            }
+                        ) {
+                            Text(
+                                text = if (isPositiveRate) {
+                                    "${strings.savingsRateLabel} $savingsRate%"
+                                } else {
+                                    "${strings.deficitLabel} $savingsRate%"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onTogglePrivacy,
+                    modifier = Modifier.testTag("privacy_mask_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (masked) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (masked) strings.showBalance else strings.hideBalance,
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = strings.netBalance,
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.82f)
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = formatMoney(model.dashboardNetBalance, model.currency),
+                text = formatMoneyMaybeMasked(model.dashboardNetBalance, model.currency, masked),
                 style = MaterialTheme.typography.displaySmall,
                 color = Color.White,
                 maxLines = 1,
@@ -300,14 +484,14 @@ private fun BalanceOverviewCard(
             ) {
                 SummarySplitTile(
                     label = strings.totalIncome,
-                    amount = formatMoney(model.dashboardIncome, model.currency),
+                    amount = formatMoneyMaybeMasked(model.dashboardIncome, model.currency, masked),
                     icon = Icons.Outlined.ArrowDownward,
                     accentColor = Color(0xFF6EE7B7),
                     modifier = Modifier.weight(1f)
                 )
                 SummarySplitTile(
                     label = strings.totalExpense,
-                    amount = formatMoney(model.dashboardExpense, model.currency),
+                    amount = formatMoneyMaybeMasked(model.dashboardExpense, model.currency, masked),
                     icon = Icons.Outlined.ArrowUpward,
                     accentColor = Color(0xFFFDA4AF),
                     modifier = Modifier.weight(1f)
@@ -328,7 +512,8 @@ private fun SummarySplitTile(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = Color.White.copy(alpha = 0.13f)
+        color = Color.White.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -338,7 +523,7 @@ private fun SummarySplitTile(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.22f)),
+                    .background(accentColor.copy(alpha = 0.24f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -374,16 +559,17 @@ private fun SummarySplitTile(
 private fun LedgerOverviewStrip(
     model: FinanceDashboardUiModel,
     strings: AppStrings,
+    masked: Boolean,
     onClick: () -> Unit
 ) {
     val extended = LocalLedgerColors.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick)
             .testTag("dashboard_ledger_strip"),
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, extended.cardBorder)
     ) {
@@ -422,13 +608,13 @@ private fun LedgerOverviewStrip(
                     Spacer(Modifier.height(2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "${strings.receivableLabel}: ${formatMoney(model.totalReceivable, model.currency)}",
+                            text = "${strings.receivableLabel}: ${formatMoneyMaybeMasked(model.totalReceivable, model.currency, masked)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = extended.income
                         )
                         Text(
-                            text = "${strings.payableLabel}: ${formatMoney(model.totalPayable, model.currency)}",
+                            text = "${strings.payableLabel}: ${formatMoneyMaybeMasked(model.totalPayable, model.currency, masked)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = extended.expense
@@ -450,6 +636,7 @@ private fun LedgerOverviewStrip(
 private fun CategoryBreakdownCard(
     model: FinanceDashboardUiModel,
     strings: AppStrings,
+    masked: Boolean,
     modifier: Modifier = Modifier
 ) {
     val extended = LocalLedgerColors.current
@@ -483,7 +670,8 @@ private fun CategoryBreakdownCard(
                         breakdown = model.categoryBreakdown,
                         totalExpense = model.dashboardExpense,
                         currency = model.currency,
-                        centerLabel = strings.totalExpense
+                        centerLabel = strings.totalExpense,
+                        masked = masked
                     )
                 }
 
@@ -492,6 +680,11 @@ private fun CategoryBreakdownCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     model.categoryBreakdown.forEach { item ->
                         val catColor = categoryColor(item.category)
+                        val animatedBar by animateFloatAsState(
+                            targetValue = item.percentage,
+                            animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+                            label = "catBar"
+                        )
                         Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -518,14 +711,14 @@ private fun CategoryBreakdownCard(
                                     )
                                 }
                                 Text(
-                                    text = "${formatMoney(item.amount, model.currency)} (${(item.percentage * 100).roundToInt()}%)",
+                                    text = "${formatMoneyMaybeMasked(item.amount, model.currency, masked)} (${(item.percentage * 100).roundToInt()}%)",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Spacer(Modifier.height(5.dp))
                             LinearProgressIndicator(
-                                progress = { item.percentage },
+                                progress = { animatedBar },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(7.dp)

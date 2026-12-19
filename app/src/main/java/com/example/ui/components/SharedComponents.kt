@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,7 +39,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
+import com.example.i18n.formatMoneyMaybeMasked
 import com.example.i18n.formatShortDate
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
@@ -150,7 +158,8 @@ fun TransactionRowCard(
     language: AppLanguage,
     currency: AppCurrency,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    masked: Boolean = false
 ) {
     val extended = LocalLedgerColors.current
     val type = transaction.parsedType()
@@ -232,10 +241,11 @@ fun TransactionRowCard(
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = formatMoney(
+                    text = formatMoneyMaybeMasked(
                         amount = transaction.amount,
                         currency = currency,
-                        showSign = true,
+                        masked = masked,
+                        showSign = !masked,
                         isPositive = isIncome
                     ),
                     style = MaterialTheme.typography.titleSmall,
@@ -259,47 +269,58 @@ fun SpendingDonutChart(
     totalExpense: Double,
     currency: AppCurrency,
     centerLabel: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    masked: Boolean = false
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(breakdown) { revealed = true }
+    val sweepFactor by animateFloatAsState(
+        targetValue = if (revealed) 1f else 0f,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "donutReveal"
+    )
+
     Box(
-        modifier = modifier.size(164.dp),
+        modifier = modifier.size(168.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(164.dp)) {
+        Canvas(modifier = Modifier.size(168.dp)) {
             val strokePx = 22.dp.toPx()
             val inset = strokePx / 2f
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
             val topLeft = Offset(inset, inset)
 
-            if (breakdown.isEmpty() || totalExpense <= 0.0) {
-                drawArc(
-                    color = trackColor,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx)
-                )
-                return@Canvas
-            }
+            // Subtle background track ring
+            drawArc(
+                color = trackColor.copy(alpha = 0.55f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx)
+            )
+
+            if (breakdown.isEmpty() || totalExpense <= 0.0) return@Canvas
 
             val gapDegrees = if (breakdown.size > 1) 4f else 0f
             var currentStart = -90f
             breakdown.forEach { item ->
-                val rawSweep = item.percentage * 360f
-                val sweep = (rawSweep - gapDegrees).coerceAtLeast(2f)
-                drawArc(
-                    color = categoryColor(item.category),
-                    startAngle = currentStart,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-                currentStart += rawSweep
+                val rawSweep = item.percentage * 360f * sweepFactor
+                val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.5f)
+                if (rawSweep > 0.5f) {
+                    drawArc(
+                        color = categoryColor(item.category),
+                        startAngle = currentStart,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                }
+                currentStart += item.percentage * 360f * sweepFactor
             }
         }
 
@@ -316,7 +337,7 @@ fun SpendingDonutChart(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = formatMoney(totalExpense, currency),
+                text = formatMoneyMaybeMasked(totalExpense, currency, masked),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
