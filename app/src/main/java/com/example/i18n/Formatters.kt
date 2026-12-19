@@ -1,0 +1,150 @@
+package com.example.i18n
+
+import com.example.model.AppCurrency
+import com.example.model.AppLanguage
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+fun formatMoney(
+    amount: Double,
+    currency: AppCurrency,
+    showSign: Boolean = false,
+    isPositive: Boolean = true
+): String {
+    val absVal = abs(amount)
+    val pattern = if (absVal % 1.0 == 0.0) "#,##0" else "#,##0.00"
+    val formatter = DecimalFormat(pattern, DecimalFormatSymbols(Locale.US))
+    val formatted = formatter.format(absVal)
+    val prefix = when {
+        showSign -> if (isPositive) "+" else "-"
+        amount < 0 -> "-"
+        else -> ""
+    }
+    return "$prefix${currency.symbol}$formatted"
+}
+
+fun formatShortDate(millis: Long, strings: AppStrings, language: AppLanguage): String {
+    val target = Calendar.getInstance().apply { timeInMillis = millis }
+    val today = Calendar.getInstance()
+    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+
+    if (isSameDay(target, today)) return strings.today
+    if (isSameDay(target, yesterday)) return strings.yesterday
+
+    val locale = if (language == AppLanguage.BN) Locale("bn", "BD") else Locale.ENGLISH
+    val sdf = SimpleDateFormat("d MMM yyyy", locale)
+    return sdf.format(Date(millis))
+}
+
+fun formatCompactDate(millis: Long, language: AppLanguage): String {
+    val locale = if (language == AppLanguage.BN) Locale("bn", "BD") else Locale.ENGLISH
+    return SimpleDateFormat("d MMM", locale).format(Date(millis))
+}
+
+fun formatMonthYear(year: Int, monthZeroBased: Int, language: AppLanguage): String {
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, monthZeroBased)
+        set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val locale = if (language == AppLanguage.BN) Locale("bn", "BD") else Locale.ENGLISH
+    return SimpleDateFormat("MMMM yyyy", locale).format(cal.time)
+}
+
+private fun isSameDay(a: Calendar, b: Calendar): Boolean {
+    return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+        a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+}
+
+fun monthBoundsMillis(year: Int, monthZeroBased: Int): Pair<Long, Long> {
+    val start = Calendar.getInstance().apply {
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, monthZeroBased)
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val end = (start.clone() as Calendar).apply {
+        add(Calendar.MONTH, 1)
+        add(Calendar.MILLISECOND, -1)
+    }
+    return start.timeInMillis to end.timeInMillis
+}
+
+fun startOfDayMillis(millis: Long): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return cal.timeInMillis
+}
+
+fun endOfDayMillis(millis: Long): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }
+    return cal.timeInMillis
+}
+
+private val banglaDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+
+fun normalizeDigits(input: String): String {
+    val sb = StringBuilder(input.length)
+    for (ch in input) {
+        val bnIndex = banglaDigits.indexOf(ch)
+        if (bnIndex >= 0) {
+            sb.append(('0'.code + bnIndex).toChar())
+        } else {
+            sb.append(ch)
+        }
+    }
+    return sb.toString()
+}
+
+fun sanitizeAmountInput(raw: String): String {
+    val normalized = normalizeDigits(raw)
+    val sb = StringBuilder(normalized.length)
+    var hasDot = false
+    var decimals = 0
+    for (ch in normalized) {
+        when {
+            ch in '0'..'9' -> {
+                if (!hasDot || decimals < 2) {
+                    sb.append(ch)
+                    if (hasDot) decimals++
+                }
+            }
+            ch == '.' && !hasDot -> {
+                sb.append(ch)
+                hasDot = true
+            }
+        }
+    }
+    return sb.toString()
+}
+
+fun parseAmountInput(raw: String): Double? {
+    val cleaned = sanitizeAmountInput(raw)
+    val value = cleaned.toDoubleOrNull() ?: return null
+    return if (value.isFinite() && value > 0.0 && value <= 1_000_000_000.0) value else null
+}
+
+fun formatSyncTime(millis: Long, language: AppLanguage): String {
+    val locale = if (language == AppLanguage.BN) Locale("bn", "BD") else Locale.ENGLISH
+    return SimpleDateFormat("d MMM, h:mm a", locale).format(Date(millis))
+}
+

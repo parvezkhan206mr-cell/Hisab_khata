@@ -1,0 +1,537 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.i18n.AppStrings
+import com.example.i18n.formatSyncTime
+import com.example.model.AppCurrency
+import com.example.model.AppLanguage
+import com.example.ui.theme.LocalLedgerColors
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsSheet(
+    userDisplayName: String,
+    userEmail: String,
+    transactionsCount: Int,
+    ledgerEntriesCount: Int,
+    language: AppLanguage,
+    currency: AppCurrency,
+    strings: AppStrings,
+    isBusy: Boolean,
+    isSyncing: Boolean,
+    lastSyncedMillis: Long?,
+    onDismiss: () -> Unit,
+    onSyncNow: () -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
+    onToggleLanguage: () -> Unit,
+    onSelectCurrency: (AppCurrency) -> Unit,
+    onResetSampleData: () -> Unit,
+    onClearAllData: () -> Unit,
+    onDeleteAccountData: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    val extended = LocalLedgerColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var confirmReset by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(strings.resetSampleConfirmTitle) },
+            text = { Text(strings.resetSampleConfirmMessage) },
+            confirmButton = {
+                Button(onClick = {
+                    confirmReset = false
+                    onResetSampleData()
+                }) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(strings.clearAllConfirmTitle) },
+            text = { Text(strings.clearAllConfirmMessage) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmClear = false
+                        onClearAllData()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = extended.expense)
+                ) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    if (confirmDeleteAccount) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAccount = false },
+            title = { Text(strings.deleteAccountConfirmTitle) },
+            text = { Text(strings.deleteAccountConfirmMessage) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDeleteAccount = false
+                        onDeleteAccountData()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = extended.expense)
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAccount = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.Shield,
+                    contentDescription = strings.privacySummaryTitle,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(strings.privacySummaryTitle) },
+            text = {
+                Text(
+                    text = strings.privacySummaryBody,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text(strings.confirm)
+                }
+            }
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = strings.settingsTitle,
+                style = MaterialTheme.typography.headlineSmall
+            )
+
+            // User Account & Cloud Sync Card
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, extended.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val initial = userDisplayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = initial,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = userDisplayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = userEmail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudDone,
+                                    contentDescription = strings.cloudSyncActive,
+                                    tint = extended.income,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = strings.cloudSyncActive,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = extended.income
+                                )
+                            }
+                            Text(
+                                text = if (lastSyncedMillis != null) {
+                                    "${strings.lastSyncedLabel}: ${formatSyncTime(lastSyncedMillis, language)}"
+                                } else {
+                                    "${strings.offlineCacheReady} • $transactionsCount ${strings.transactionsCountSuffix}, $ledgerEntriesCount ${strings.ledgerEntriesCountSuffix}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = onSyncNow,
+                            enabled = !isSyncing && !isBusy,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("sync_now_button")
+                        ) {
+                            if (isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.syncing, style = MaterialTheme.typography.labelMedium)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Sync,
+                                    contentDescription = strings.syncNow,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.syncNow, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Data Backup & Restore Section
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = strings.backupSection,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onExportBackup,
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("export_backup_button"),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = strings.exportBackup,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = strings.exportBackup,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRestoreBackup,
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("restore_backup_button"),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Upload,
+                            contentDescription = strings.restoreBackup,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = strings.restoreBackup,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Text(
+                    text = strings.exportBackupDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider()
+
+            // Language choice
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.languageLabel,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilterChip(
+                        selected = language == AppLanguage.EN,
+                        onClick = { if (language != AppLanguage.EN) onToggleLanguage() },
+                        label = { Text("English") }
+                    )
+                    FilterChip(
+                        selected = language == AppLanguage.BN,
+                        onClick = { if (language != AppLanguage.BN) onToggleLanguage() },
+                        label = { Text("বাংলা (Bangla)") }
+                    )
+                }
+            }
+
+            // Currency choice
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.currencyLabel,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppCurrency.entries.forEach { item ->
+                        FilterChip(
+                            selected = currency == item,
+                            onClick = { onSelectCurrency(item) },
+                            label = {
+                                Text(if (language == AppLanguage.BN) item.labelBn else item.labelEn)
+                            }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            // Data Security & Privacy Section (Google Play Readiness)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.securitySection,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Shield,
+                            contentDescription = strings.securitySection,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = strings.securityNotice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { showPrivacyDialog = true },
+                    modifier = Modifier.testTag("view_privacy_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PrivacyTip,
+                        contentDescription = strings.viewPrivacySummary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(strings.viewPrivacySummary)
+                }
+            }
+
+            HorizontalDivider()
+
+            // Sample & Account Data
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = strings.sampleDataSection,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                OutlinedButton(
+                    onClick = { confirmReset = true },
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reset_sample_data_button")
+                ) {
+                    Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(strings.resetSampleData)
+                }
+                OutlinedButton(
+                    onClick = { confirmClear = true },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = extended.expense),
+                    border = BorderStroke(1.dp, extended.expense.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("clear_all_data_button")
+                ) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(strings.clearAllData)
+                }
+                OutlinedButton(
+                    onClick = { confirmDeleteAccount = true },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = extended.expense),
+                    border = BorderStroke(1.dp, extended.expense.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("delete_account_data_button")
+                ) {
+                    Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(strings.deleteAccountData)
+                }
+            }
+
+            HorizontalDivider()
+
+            Button(
+                onClick = onSignOut,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sign_out_button")
+            ) {
+                Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(strings.signOut)
+            }
+
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${strings.appVersionLabel}: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
+    }
+}

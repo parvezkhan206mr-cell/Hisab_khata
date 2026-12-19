@@ -1,0 +1,792 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.i18n.AppStrings
+import com.example.i18n.formatMoney
+import com.example.i18n.formatShortDate
+import com.example.i18n.parseAmountInput
+import com.example.i18n.sanitizeAmountInput
+import com.example.model.AppCurrency
+import com.example.model.AppLanguage
+import com.example.model.ContactLedgerSummary
+import com.example.model.LedgerDirection
+import com.example.model.LedgerEntryDoc
+import com.example.model.PaymentMethod
+import com.example.model.TransactionCategory
+import com.example.model.TransactionDoc
+import com.example.model.TransactionType
+import com.example.ui.components.categoryIcon
+import com.example.ui.components.paymentIcon
+import com.example.ui.theme.LocalLedgerColors
+import java.util.Calendar
+import kotlin.math.abs
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AddEditTransactionSheet(
+    existing: TransactionDoc?,
+    strings: AppStrings,
+    language: AppLanguage,
+    currency: AppCurrency,
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (
+        existingId: String?,
+        type: TransactionType,
+        amount: Double,
+        category: TransactionCategory,
+        paymentMethod: PaymentMethod,
+        note: String,
+        dateMillis: Long
+    ) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val extended = LocalLedgerColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var type by remember(existing) {
+        mutableStateOf(existing?.parsedType() ?: TransactionType.EXPENSE)
+    }
+    var amountText by remember(existing) {
+        mutableStateOf(
+            existing?.amount?.let {
+                if (it % 1.0 == 0.0) it.toLong().toString() else it.toString()
+            } ?: ""
+        )
+    }
+    var category by remember(existing) {
+        mutableStateOf(existing?.parsedCategory() ?: TransactionCategory.FOOD)
+    }
+    var paymentMethod by remember(existing) {
+        mutableStateOf(existing?.parsedPaymentMethod() ?: PaymentMethod.CASH)
+    }
+    var dateMillis by remember(existing) {
+        mutableLongStateOf(existing?.dateMillis ?: System.currentTimeMillis())
+    }
+    var note by remember(existing) {
+        mutableStateOf(existing?.note ?: "")
+    }
+    var amountError by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { dateMillis = it }
+                    showDatePicker = false
+                }) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showDeleteConfirm && existing != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(strings.deleteConfirmTitle) },
+            text = { Text(strings.deleteConfirmMessage) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(existing.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = extended.expense)
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (existing == null) strings.newEntryTitle else strings.editEntryTitle,
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                if (existing != null) {
+                    IconButton(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = Modifier.testTag("delete_transaction_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = strings.deleteEntry,
+                            tint = extended.expense
+                        )
+                    }
+                }
+            }
+
+            // Income / Expense Segmented Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TypeToggleButton(
+                    label = strings.expenseShort,
+                    selected = type == TransactionType.EXPENSE,
+                    activeColor = extended.expense,
+                    activeContainer = extended.expenseContainer,
+                    onClick = {
+                        type = TransactionType.EXPENSE
+                        if (category == TransactionCategory.SALARY_FREELANCE) {
+                            category = TransactionCategory.FOOD
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("type_expense_toggle")
+                )
+                TypeToggleButton(
+                    label = strings.incomeShort,
+                    selected = type == TransactionType.INCOME,
+                    activeColor = extended.income,
+                    activeContainer = extended.incomeContainer,
+                    onClick = {
+                        type = TransactionType.INCOME
+                        if (category !in TransactionCategory.forType(TransactionType.INCOME)) {
+                            category = TransactionCategory.SALARY_FREELANCE
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("type_income_toggle")
+                )
+            }
+
+            // Amount field
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { raw ->
+                    amountText = sanitizeAmountInput(raw)
+                    amountError = false
+                },
+                label = { Text(strings.amountLabel) },
+                placeholder = { Text(strings.amountPlaceholder) },
+                prefix = {
+                    Text(
+                        text = "${currency.symbol} ",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = amountError,
+                supportingText = if (amountError) {
+                    { Text(strings.invalidAmountError) }
+                } else null,
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transaction_amount_input")
+            )
+
+            // Category chips
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.categoryLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val categories = TransactionCategory.forType(type)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = categoryIcon(cat),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = { Text(strings.categoryLabel(cat)) }
+                        )
+                    }
+                }
+            }
+
+            // Payment method chips
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.paymentMethodLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PaymentMethod.entries.forEach { method ->
+                        FilterChip(
+                            selected = paymentMethod == method,
+                            onClick = { paymentMethod = method },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = paymentIcon(method),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = { Text(strings.paymentLabel(method)) }
+                        )
+                    }
+                }
+            }
+
+            // Date quick chips
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${strings.dateLabel}: ${formatShortDate(dateMillis, strings, language)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val todayMillis = remember { System.currentTimeMillis() }
+                    val yesterdayMillis = remember {
+                        Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
+                    }
+                    FilterChip(
+                        selected = formatShortDate(dateMillis, strings, language) == strings.today,
+                        onClick = { dateMillis = todayMillis },
+                        label = { Text(strings.today) }
+                    )
+                    FilterChip(
+                        selected = formatShortDate(dateMillis, strings, language) == strings.yesterday,
+                        onClick = { dateMillis = yesterdayMillis },
+                        label = { Text(strings.yesterday) }
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = { showDatePicker = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarToday,
+                                contentDescription = strings.pickDate,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(strings.pickDate) }
+                    )
+                }
+            }
+
+            // Note field
+            OutlinedTextField(
+                value = note,
+                onValueChange = { if (it.length <= 300) note = it },
+                label = { Text(strings.noteLabel) },
+                placeholder = { Text(strings.notePlaceholder) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transaction_note_input")
+            )
+
+            Button(
+                onClick = {
+                    val parsed = parseAmountInput(amountText)
+                    if (parsed == null) {
+                        amountError = true
+                    } else {
+                        onSave(existing?.id, type, parsed, category, paymentMethod, note, dateMillis)
+                    }
+                },
+                enabled = !isBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("save_transaction_button"),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    text = if (existing == null) strings.saveEntry else strings.updateEntry,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddEditLedgerEntrySheet(
+    existing: LedgerEntryDoc?,
+    prefillName: String,
+    prefillPhone: String,
+    prefillDirection: LedgerDirection,
+    existingContacts: List<ContactLedgerSummary>,
+    strings: AppStrings,
+    language: AppLanguage,
+    currency: AppCurrency,
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (
+        existingId: String?,
+        contactName: String,
+        contactPhone: String,
+        direction: LedgerDirection,
+        settlement: Boolean,
+        amount: Double,
+        note: String,
+        dateMillis: Long
+    ) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val extended = LocalLedgerColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var contactName by remember(existing, prefillName) {
+        mutableStateOf(existing?.contactName ?: prefillName)
+    }
+    var contactPhone by remember(existing, prefillPhone) {
+        mutableStateOf(existing?.contactPhone ?: prefillPhone)
+    }
+    var direction by remember(existing, prefillDirection) {
+        mutableStateOf(existing?.parsedDirection() ?: prefillDirection)
+    }
+    var settlement by remember(existing) {
+        mutableStateOf(existing?.settlement ?: false)
+    }
+    var amountText by remember(existing) {
+        mutableStateOf(
+            existing?.amount?.let {
+                if (it % 1.0 == 0.0) it.toLong().toString() else it.toString()
+            } ?: ""
+        )
+    }
+    var dateMillis by remember(existing) {
+        mutableLongStateOf(existing?.dateMillis ?: System.currentTimeMillis())
+    }
+    var note by remember(existing) {
+        mutableStateOf(existing?.note ?: "")
+    }
+    var nameError by remember { mutableStateOf(false) }
+    var amountError by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { dateMillis = it }
+                    showDatePicker = false
+                }) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showDeleteConfirm && existing != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(strings.deleteConfirmTitle) },
+            text = { Text(strings.deleteConfirmMessage) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(existing.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = extended.expense)
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (existing == null) strings.newLedgerEntryTitle else strings.editLedgerEntryTitle,
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                if (existing != null) {
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = strings.deleteEntry,
+                            tint = extended.expense
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TypeToggleButton(
+                    label = strings.ledgerGivenLabel,
+                    selected = direction == LedgerDirection.GIVEN,
+                    activeColor = extended.income,
+                    activeContainer = extended.incomeContainer,
+                    onClick = { direction = LedgerDirection.GIVEN },
+                    modifier = Modifier.weight(1f)
+                )
+                TypeToggleButton(
+                    label = strings.ledgerTakenLabel,
+                    selected = direction == LedgerDirection.TAKEN,
+                    activeColor = extended.expense,
+                    activeContainer = extended.expenseContainer,
+                    onClick = { direction = LedgerDirection.TAKEN },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (existing == null && existingContacts.isNotEmpty() && prefillName.isBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    existingContacts.take(6).forEach { c ->
+                        FilterChip(
+                            selected = contactName.equals(c.contactName, ignoreCase = true),
+                            onClick = {
+                                contactName = c.contactName
+                                if (c.contactPhone.isNotBlank()) contactPhone = c.contactPhone
+                                nameError = false
+                            },
+                            label = { Text(c.contactName) }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = contactName,
+                onValueChange = {
+                    if (it.length <= 80) {
+                        contactName = it
+                        nameError = false
+                    }
+                },
+                label = { Text(strings.contactNameLabel) },
+                placeholder = { Text(strings.contactNamePlaceholder) },
+                isError = nameError,
+                supportingText = if (nameError) {
+                    { Text(strings.contactNameRequired) }
+                } else null,
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ledger_contact_name_input")
+            )
+
+            OutlinedTextField(
+                value = contactPhone,
+                onValueChange = { if (it.length <= 30) contactPhone = it },
+                label = { Text(strings.contactPhoneLabel) },
+                placeholder = { Text(strings.contactPhonePlaceholder) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { raw ->
+                    amountText = sanitizeAmountInput(raw)
+                    amountError = false
+                },
+                label = { Text(strings.amountLabel) },
+                placeholder = { Text(strings.amountPlaceholder) },
+                prefix = { Text("${currency.symbol} ", fontWeight = FontWeight.Bold) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = amountError,
+                supportingText = if (amountError) {
+                    { Text(strings.invalidAmountError) }
+                } else null,
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ledger_amount_input")
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { settlement = !settlement }
+            ) {
+                Checkbox(checked = settlement, onCheckedChange = { settlement = it })
+                Text(
+                    text = strings.markSettlement,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${strings.dateLabel}: ${formatShortDate(dateMillis, strings, language)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { showDatePicker = true }) {
+                    Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.pickDate)
+                }
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { if (it.length <= 300) note = it },
+                label = { Text(strings.noteLabel) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Button(
+                onClick = {
+                    val trimmedName = contactName.trim()
+                    val parsed = parseAmountInput(amountText)
+                    if (trimmedName.isEmpty()) nameError = true
+                    if (parsed == null) amountError = true
+                    if (!nameError && !amountError && parsed != null) {
+                        onSave(existing?.id, trimmedName, contactPhone.trim(), direction, settlement, parsed, note, dateMillis)
+                    }
+                },
+                enabled = !isBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("save_ledger_button"),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    text = if (existing == null) strings.saveEntry else strings.updateEntry,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SettleContactDialog(
+    contact: ContactLedgerSummary,
+    strings: AppStrings,
+    currency: AppCurrency,
+    onDismiss: () -> Unit,
+    onConfirmSettle: (Double, String) -> Unit
+) {
+    val maxDue = abs(contact.netBalance)
+    var amountText by remember(contact) {
+        mutableStateOf(
+            if (maxDue % 1.0 == 0.0) maxDue.toLong().toString() else maxDue.toString()
+        )
+    }
+    var note by remember { mutableStateOf(strings.settlementBadge) }
+    var amountError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${strings.settleUp} • ${contact.contactName}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "${if (contact.netBalance > 0) strings.youWillGet else strings.youOwe}: ${formatMoney(maxDue, currency)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { raw ->
+                        amountText = sanitizeAmountInput(raw)
+                        amountError = false
+                    },
+                    label = { Text(strings.amountLabel) },
+                    prefix = { Text("${currency.symbol} ") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = amountError,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { if (it.length <= 300) note = it },
+                    label = { Text(strings.noteLabel) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = parseAmountInput(amountText)
+                    if (parsed == null) {
+                        amountError = true
+                    } else {
+                        onConfirmSettle(parsed, note)
+                    }
+                }
+            ) {
+                Text(strings.confirm)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
+}
+
+@Composable
+private fun TypeToggleButton(
+    label: String,
+    selected: Boolean,
+    activeColor: androidx.compose.ui.graphics.Color,
+    activeContainer: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) activeContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) activeColor else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}

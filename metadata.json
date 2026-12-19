@@ -1,0 +1,6 @@
+{
+  "name": "HisabKhata",
+  "description": "Bilingual personal accounting, expense tracker, and loan/due ledger app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

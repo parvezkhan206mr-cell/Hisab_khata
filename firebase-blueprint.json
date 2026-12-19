@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences and onboarding seed status for HisabKhata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["EN", "BN"],
+          "description": "Preferred UI language code."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT", "USD", "INR", "EUR", "GBP"],
+          "description": "Preferred display currency code."
+        },
+        "seededSampleData": {
+          "type": "boolean",
+          "description": "Whether initial sample finance data was seeded."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "language",
+        "currency",
+        "seededSampleData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Personal income or expense transaction entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE"],
+          "description": "Transaction direction: INCOME or EXPENSE."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive monetary amount."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "FOOD",
+            "TRANSPORT",
+            "RENT_BILLS",
+            "SHOPPING",
+            "HEALTH",
+            "SALARY_FREELANCE",
+            "SAVINGS",
+            "OTHER"
+          ],
+          "description": "Transaction category identifier."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "BANK", "MFS"],
+          "description": "Payment method: CASH, BANK, or MFS (Mobile Wallet)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note or description."
+        },
+        "dateMillis": {
+          "type": "integer",
+          "description": "Transaction date as epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "type",
+        "amount",
+        "category",
+        "paymentMethod",
+        "note",
+        "dateMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Personal loan, due, or settlement entry with a friend or family contact.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "contactName": {
+          "type": "string",
+          "description": "Name of the friend, family member, or person."
+        },
+        "contactPhone": {
+          "type": "string",
+          "description": "Optional phone number or tag."
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["GIVEN", "TAKEN"],
+          "description": "GIVEN (receivable) or TAKEN (payable)."
+        },
+        "settlement": {
+          "type": "boolean",
+          "description": "Whether this entry represents a settlement payment."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive monetary amount."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note for the due or settlement."
+        },
+        "dateMillis": {
+          "type": "integer",
+          "description": "Entry date as epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "contactName",
+        "contactPhone",
+        "direction",
+        "settlement",
+        "amount",
+        "note",
+        "dateMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user settings and sample data initialization state."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User's personal income and expense entries."
+    },
+    "/users/{userId}/ledgerEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "User's contact-based loans, dues, and settlements."
+    }
+  }
+}
