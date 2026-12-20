@@ -154,6 +154,39 @@ class FinanceRepository(
         }
     }
 
+    private suspend fun updateOrCreateUserProfile(
+        uid: String,
+        language: AppLanguage? = null,
+        currency: AppCurrency? = null,
+        seededSampleData: Boolean = false
+    ) {
+        val docRef = usersDoc(uid)
+        val snapshot = docRef.get().await()
+        if (snapshot.exists()) {
+            val updates = mutableMapOf<String, Any>(
+                "seededSampleData" to seededSampleData,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (language != null) updates["language"] = language.name
+            if (currency != null) updates["currency"] = currency.code
+            docRef.update(updates).await()
+        } else {
+            val safeName = (auth.currentUser?.displayName ?: auth.currentUser?.email ?: "")
+                .trim()
+                .take(100)
+            val payload = mapOf(
+                "userId" to uid,
+                "displayName" to safeName,
+                "language" to (language ?: AppLanguage.EN).name,
+                "currency" to (currency ?: AppCurrency.BDT).code,
+                "seededSampleData" to seededSampleData,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+        }
+    }
+
     suspend fun updatePreferences(
         userId: String,
         language: AppLanguage? = null,
@@ -163,12 +196,11 @@ class FinanceRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            val updates = mutableMapOf<String, Any>(
-                "updatedAt" to FieldValue.serverTimestamp()
+            updateOrCreateUserProfile(
+                uid = uid,
+                language = language,
+                currency = currency
             )
-            if (language != null) updates["language"] = language.name
-            if (currency != null) updates["currency"] = currency.code
-            usersDoc(uid).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -397,12 +429,7 @@ class FinanceRepository(
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
             deleteAllUserCollections(uid)
-            usersDoc(uid).update(
-                mapOf(
-                    "seededSampleData" to false,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            updateOrCreateUserProfile(uid = uid, seededSampleData = false)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -477,14 +504,12 @@ class FinanceRepository(
                 batch.commit().await()
             }
 
-            usersDoc(uid).update(
-                mapOf(
-                    "language" to payload.language.name,
-                    "currency" to payload.currency.code,
-                    "seededSampleData" to false,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            updateOrCreateUserProfile(
+                uid = uid,
+                language = payload.language,
+                currency = payload.currency,
+                seededSampleData = false
+            )
 
             Result.success(
                 RestoreSummary(
