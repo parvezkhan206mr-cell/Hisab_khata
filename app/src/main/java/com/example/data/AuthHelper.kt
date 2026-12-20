@@ -126,7 +126,16 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty()
+            val looksLikeConfigError = msg.contains("28444") ||
+                msg.contains("developer console", ignoreCase = true) ||
+                msg.contains("misconfig", ignoreCase = true) ||
+                msg.contains("sha", ignoreCase = true)
+            if (looksLikeConfigError) {
+                onAuthError("Google Sign-In configuration error (check Firebase SHA-1): $msg")
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
