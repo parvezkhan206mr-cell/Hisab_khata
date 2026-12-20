@@ -32,12 +32,21 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Restore registered debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore.base64 ]; then
-            echo "::error::debug.keystore.base64 is missing! Google Sign-In requires the registered debug keystore."
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "Restoring debug.keystore from GitHub Secret DEBUG_KEYSTORE_BASE64..."
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Restoring debug.keystore from debug.keystore.base64 file..."
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -f debug.keystore ]; then
+            echo "Using existing debug.keystore file..."
+          else
+            echo "::error::Neither DEBUG_KEYSTORE_BASE64 secret nor debug.keystore.base64 file was found. Add DEBUG_KEYSTORE_BASE64 in GitHub Secrets (recommended) or commit debug.keystore.base64 to the repo root so Google Sign-In works."
             exit 1
           fi
-          tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
 
       - name: Verify keystore SHA-1 matches app/google-services.json
         run: |
