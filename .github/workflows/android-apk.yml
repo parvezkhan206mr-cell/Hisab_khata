@@ -1,15 +1,7 @@
 name: Build and publish Android APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "debug.keystore.base64"
-      - ".github/workflows/android-apk.yml"
+  # Manual publishing only; the build-apk workflow handles normal CI builds.
   workflow_dispatch:
 
 permissions:
