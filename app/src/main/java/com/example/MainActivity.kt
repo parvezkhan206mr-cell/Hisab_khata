@@ -52,13 +52,16 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -75,7 +78,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -86,8 +92,10 @@ import com.example.data.AppThemeMode
 import com.example.data.BackupCodec
 import com.example.data.BackupPayload
 import com.example.data.FinanceRepository
+import com.example.data.InAppUpdateController
 import com.example.data.PremiumPreferences
 import com.example.data.StatementExporter
+import com.example.data.UpdateFeedbackEvent
 import com.example.data.authStateFlow
 import com.example.data.signOut
 import com.example.i18n.AppStrings
@@ -251,6 +259,33 @@ private fun MainLedgerApp(
     val referralCode = remember(currentUserId) { PremiumPreferences.buildReferralCode(currentUserId) }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val updateController = remember(context) { InAppUpdateController(context) }
+    val updateState by updateController.state.collectAsStateWithLifecycle()
+
+    val updateFlowLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        updateController.onUpdateFlowResult(result.resultCode)
+    }
+
+    DisposableEffect(lifecycleOwner, updateController) {
+        updateController.registerListener()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                updateController.checkForUpdates(
+                    manualCheck = false,
+                    autoStartImmediate = true,
+                    launcher = updateFlowLauncher
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            updateController.unregisterListener()
+        }
+    }
 
     if (currentTab != AppTab.DASHBOARD) {
         BackHandler { currentTab = AppTab.DASHBOARD }
@@ -352,6 +387,37 @@ private fun MainLedgerApp(
         val err = errorBanner ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(err)
         viewModel.clearErrorBanner()
+    }
+
+    LaunchedEffect(updateState.lastFeedback, updateState.feedbackToken, strings) {
+        val event = updateState.lastFeedback ?: return@LaunchedEffect
+        when (event) {
+            UpdateFeedbackEvent.UPDATE_READY_TO_INSTALL -> {
+                val res = snackbarHostState.showSnackbar(
+                    message = strings.updateReadyToInstallMessage,
+                    actionLabel = strings.restartToInstall,
+                    duration = SnackbarDuration.Indefinite
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    updateController.completeFlexibleUpdate()
+                }
+            }
+            UpdateFeedbackEvent.UPDATE_AVAILABLE -> {
+                val res = snackbarHostState.showSnackbar(
+                    message = strings.updateAvailableMessage,
+                    actionLabel = strings.updateNow,
+                    duration = SnackbarDuration.Long
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    updateController.startAvailableUpdate(updateFlowLauncher)
+                }
+            }
+            UpdateFeedbackEvent.UP_TO_DATE -> snackbarHostState.showSnackbar(strings.upToDateMessage)
+            UpdateFeedbackEvent.PLAY_STORE_UNAVAILABLE -> snackbarHostState.showSnackbar(strings.updatePlayUnavailableMessage)
+            UpdateFeedbackEvent.UPDATE_CANCELLED -> snackbarHostState.showSnackbar(strings.updateCancelledMessage)
+            UpdateFeedbackEvent.UPDATE_FAILED -> snackbarHostState.showSnackbar(strings.updateFailedMessage)
+        }
+        updateController.clearFeedback()
     }
 
     if (showBudgetDialog && model != null) {
@@ -537,6 +603,7 @@ private fun MainLedgerApp(
             lastSyncedMillis = lastSyncedMillis,
             referralCode = referralCode,
             referredByCode = prefsState.referredByCode,
+            updateState = updateState,
             onDismiss = { showSettingsSheet = false },
             onOpenReferral = {
                 showSettingsSheet = false
@@ -545,6 +612,19 @@ private fun MainLedgerApp(
             onOpenPrivacyPolicy = {
                 showSettingsSheet = false
                 showPrivacyPolicySheet = true
+            },
+            onCheckForUpdates = {
+                updateController.checkForUpdates(
+                    manualCheck = true,
+                    autoStartImmediate = true,
+                    launcher = updateFlowLauncher
+                )
+            },
+            onStartUpdate = {
+                updateController.startAvailableUpdate(updateFlowLauncher)
+            },
+            onInstallDownloadedUpdate = {
+                updateController.completeFlexibleUpdate()
             },
             onSyncNow = { viewModel.syncNow() },
             onExportBackup = {

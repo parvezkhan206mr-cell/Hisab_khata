@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppThemeMode
+import com.example.data.InAppUpdateUiState
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatSyncTime
@@ -94,9 +97,13 @@ fun SettingsSheet(
     lastSyncedMillis: Long?,
     referralCode: String,
     referredByCode: String,
+    updateState: InAppUpdateUiState,
     onDismiss: () -> Unit,
     onOpenReferral: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onStartUpdate: () -> Unit,
+    onInstallDownloadedUpdate: () -> Unit,
     onSyncNow: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
@@ -633,6 +640,103 @@ fun SettingsSheet(
                     Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(strings.deleteAccountData)
+                }
+            }
+
+            HorizontalDivider()
+
+            // Google Play In-App Updates Card
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, extended.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.SystemUpdate,
+                                contentDescription = strings.appUpdatesSection,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = strings.appUpdatesSection,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = when {
+                                        updateState.isDownloadedReadyToInstall -> strings.updateReadyToInstallMessage
+                                        updateState.isDownloading -> strings.updateDownloadingMessage
+                                        updateState.updateAvailable -> strings.updateAvailableMessage
+                                        else -> "${strings.appVersionLabel}: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                when {
+                                    updateState.isDownloadedReadyToInstall -> onInstallDownloadedUpdate()
+                                    updateState.updateAvailable -> onStartUpdate()
+                                    else -> onCheckForUpdates()
+                                }
+                            },
+                            enabled = !updateState.isChecking && !updateState.isDownloading,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("check_updates_button")
+                        ) {
+                            if (updateState.isChecking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.checkingForUpdates, style = MaterialTheme.typography.labelMedium)
+                            } else {
+                                Text(
+                                    text = when {
+                                        updateState.isDownloadedReadyToInstall -> strings.restartToInstall
+                                        updateState.updateAvailable -> strings.updateNow
+                                        else -> strings.checkForUpdates
+                                    },
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
+
+                    if (updateState.isDownloading) {
+                        val progress = updateState.downloadProgress
+                        if (progress != null) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
 

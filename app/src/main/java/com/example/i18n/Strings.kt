@@ -211,7 +211,19 @@ data class AppStrings(
     val howItWorksTitle: String,
     val howItWorksStep1: String,
     val howItWorksStep2: String,
-    val howItWorksStep3: String
+    val howItWorksStep3: String,
+    val appUpdatesSection: String,
+    val checkForUpdates: String,
+    val checkingForUpdates: String,
+    val updateNow: String,
+    val upToDateMessage: String,
+    val updateAvailableMessage: String,
+    val updateDownloadingMessage: String,
+    val updateReadyToInstallMessage: String,
+    val restartToInstall: String,
+    val updatePlayUnavailableMessage: String,
+    val updateCancelledMessage: String,
+    val updateFailedMessage: String
 ) {
     fun categoryLabel(category: TransactionCategory): String =
         if (this === BnStrings) category.labelBn else category.labelEn
@@ -427,7 +439,19 @@ val EnStrings = AppStrings(
     howItWorksTitle = "How it works",
     howItWorksStep1 = "Copy or share your unique code via WhatsApp, SMS, or Messenger.",
     howItWorksStep2 = "Friends install HisabKhata and enter your code in Settings → Invite Friends.",
-    howItWorksStep3 = "This referral code is stored on your device with no spam or hidden tracking."
+    howItWorksStep3 = "This referral code is stored on your device with no spam or hidden tracking.",
+    appUpdatesSection = "App Updates",
+    checkForUpdates = "Check for Updates",
+    checkingForUpdates = "Checking...",
+    updateNow = "Update Now",
+    upToDateMessage = "You're using the latest version",
+    updateAvailableMessage = "A new version is available on Google Play",
+    updateDownloadingMessage = "Downloading update...",
+    updateReadyToInstallMessage = "Update downloaded and ready to install",
+    restartToInstall = "Restart",
+    updatePlayUnavailableMessage = "Updates are available automatically once installed from Google Play",
+    updateCancelledMessage = "Update cancelled",
+    updateFailedMessage = "Couldn't check for updates right now"
 )
 
 val BnStrings = AppStrings(
@@ -637,7 +661,19 @@ val BnStrings = AppStrings(
     howItWorksTitle = "যেভাবে কাজ করে",
     howItWorksStep1 = "আপনার ইউনিক কোড কপি করে WhatsApp, SMS বা Messenger-এ শেয়ার করুন।",
     howItWorksStep2 = "বন্ধুরা অ্যাপ খুলে সেটিংস → বন্ধুদের আমন্ত্রণ অপশনে কোডটি বসাতে পারবেন।",
-    howItWorksStep3 = "কোনো স্প্যাম বা অপ্রয়োজনীয় ট্র্যাকিং ছাড়াই কোডটি শুধু আপনার ডিভাইসে সংরক্ষিত থাকে।"
+    howItWorksStep3 = "কোনো স্প্যাম বা অপ্রয়োজনীয় ট্র্যাকিং ছাড়াই কোডটি শুধু আপনার ডিভাইসে সংরক্ষিত থাকে।",
+    appUpdatesSection = "অ্যাপ আপডেট",
+    checkForUpdates = "আপডেট যাচাই করুন",
+    checkingForUpdates = "যাচাই হচ্ছে...",
+    updateNow = "এখনই আপডেট",
+    upToDateMessage = "আপনি সর্বশেষ ভার্সন ব্যবহার করছেন",
+    updateAvailableMessage = "Google Play-তে নতুন ভার্সন পাওয়া গেছে",
+    updateDownloadingMessage = "আপডেট ডাউনলোড হচ্ছে...",
+    updateReadyToInstallMessage = "আপডেট ডাউনলোড সম্পন্ন, ইনস্টলের জন্য প্রস্তুত",
+    restartToInstall = "রিস্টার্ট",
+    updatePlayUnavailableMessage = "Google Play থেকে ইনস্টল করা হলে আপডেট স্বয়ংক্রিয়ভাবে পাওয়া যাবে",
+    updateCancelledMessage = "আপডেট বাতিল করা হয়েছে",
+    updateFailedMessage = "এই মুহূর্তে আপডেট যাচাই করা যায়নি"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =
