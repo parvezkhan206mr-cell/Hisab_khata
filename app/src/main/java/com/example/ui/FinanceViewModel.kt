@@ -214,52 +214,84 @@ class FinanceViewModel(
             transactions.filter { it.dateMillis in monthStart..monthEnd }
         }
 
-        val dashboardIncome = dashboardTransactions
-            .filter { it.parsedType() == TransactionType.INCOME }
-            .sumOf { it.amount }
-        val dashboardExpense = dashboardTransactions
-            .filter { it.parsedType() == TransactionType.EXPENSE }
-            .sumOf { it.amount }
-        val dashboardNetBalance = dashboardIncome - dashboardExpense
+        // Aggregate transaction data in one pass. This avoids repeatedly scanning the
+        // complete transaction list for each month, category, and payment method.
+        var dashboardIncome = 0.0
+        var dashboardExpense = 0.0
+        val expenseByCategory = mutableMapOf<TransactionCategory, Double>()
+        val monthlyTotals = mutableMapOf<Int, DoubleArray>() // [income, expense]
+        val walletTotals = mutableMapOf<PaymentMethod, DoubleArray>().apply {
+            PaymentMethod.entries.forEach { put(it, doubleArrayOf(0.0, 0.0)) }
+        }
+        val transactionCalendar = Calendar.getInstance()
 
-        val expenseByCategory = dashboardTransactions
-            .filter { it.parsedType() == TransactionType.EXPENSE }
-            .groupBy { it.parsedCategory() }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries
-            .sortedByDescending { it.value }
+        for (transaction in transactions) {
+            val type = transaction.parsedType()
+            val category = transaction.parsedCategory()
+            val paymentMethod = transaction.parsedPaymentMethod()
+            val isIncome = type == TransactionType.INCOME
+            val amount = transaction.amount
 
-        val categoryBreakdown = if (dashboardExpense > 0.0) {
-            expenseByCategory.map { (category, amount) ->
-                CategoryBreakdown(
-                    category = category,
-                    amount = amount,
-                    percentage = (amount / dashboardExpense).toFloat().coerceIn(0f, 1f)
-                )
+            transactionCalendar.timeInMillis = transaction.dateMillis
+            val monthKey = transactionCalendar.get(Calendar.YEAR) * 12 +
+                transactionCalendar.get(Calendar.MONTH)
+            val monthAmounts = monthlyTotals.getOrPut(monthKey) { doubleArrayOf(0.0, 0.0) }
+            val walletAmounts = walletTotals.getValue(paymentMethod)
+            val amountIndex = if (isIncome) 0 else 1
+            monthAmounts[amountIndex] += amount
+            walletAmounts[amountIndex] += amount
+
+            if (prefs.dashboardAllTime || transaction.dateMillis in monthStart..monthEnd) {
+                if (isIncome) {
+                    dashboardIncome += amount
+                } else {
+                    dashboardExpense += amount
+                    expenseByCategory[category] = (expenseByCategory[category] ?: 0.0) + amount
+                }
             }
+        }
+
+        val dashboardNetBalance = dashboardIncome - dashboardExpense
+        val categoryBreakdown = if (dashboardExpense > 0.0) {
+            expenseByCategory.entries
+                .sortedByDescending { it.value }
+                .map { (category, amount) ->
+                    CategoryBreakdown(
+                        category = category,
+                        amount = amount,
+                        percentage = (amount / dashboardExpense).toFloat().coerceIn(0f, 1f)
+                    )
+                }
         } else {
             emptyList()
         }
-
         val recentTransactions = dashboardTransactions.take(5)
 
         val filteredTransactions = applyTransactionFilters(transactions, prefs)
-        val filteredIncome = filteredTransactions
-            .filter { it.parsedType() == TransactionType.INCOME }
-            .sumOf { it.amount }
-        val filteredExpense = filteredTransactions
-            .filter { it.parsedType() == TransactionType.EXPENSE }
-            .sumOf { it.amount }
+        var filteredIncome = 0.0
+        var filteredExpense = 0.0
+        filteredTransactions.forEach { transaction ->
+            if (transaction.parsedType() == TransactionType.INCOME) {
+                filteredIncome += transaction.amount
+            } else {
+                filteredExpense += transaction.amount
+            }
+        }
 
         val allContacts = buildContactSummaries(ledgerEntries)
-        val totalReceivable = allContacts.filter { it.netBalance > 0.005 }.sumOf { it.netBalance }
-        val totalPayable = allContacts.filter { it.netBalance < -0.005 }.sumOf { abs(it.netBalance) }
+        val totalReceivable = allContacts.asSequence()
+            .filter { it.netBalance > 0.005 }
+            .sumOf { it.netBalance }
+        val totalPayable = allContacts.asSequence()
+            .filter { it.netBalance < -0.005 }
+            .sumOf { abs(it.netBalance) }
         val netDueBalance = totalReceivable - totalPayable
 
+        val ledgerQuery = prefs.ledgerSearchQuery.trim()
         val filteredContacts = allContacts.filter { contact ->
-            val matchesQuery = prefs.ledgerSearchQuery.isBlank() ||
-                contact.contactName.contains(prefs.ledgerSearchQuery.trim(), ignoreCase = true) ||
-                contact.contactPhone.contains(prefs.ledgerSearchQuery.trim(), ignoreCase = true)
+            val matchesQuery = ledgerQuery.isBlank() ||
+                contact.contactName.contains(ledgerQuery, ignoreCase = true) ||
+                contact.contactPhone.contains(ledgerQuery, ignoreCase = true)
             val matchesFilter = when (prefs.ledgerFilter) {
                 LedgerFilterOption.ALL -> true
                 LedgerFilterOption.RECEIVABLE -> contact.netBalance > 0.005
@@ -269,16 +301,11 @@ class FinanceViewModel(
             matchesQuery && matchesFilter
         }
 
-        val selectedMonthTx = transactions.filter { it.dateMillis in monthStart..monthEnd }
-        val selectedMonthExpense = selectedMonthTx
-            .filter { it.parsedType() == TransactionType.EXPENSE }
-            .sumOf { it.amount }
-
+        val selectedMonthKey = selYear * 12 + selMonth
+        val selectedMonthExpense = monthlyTotals[selectedMonthKey]?.get(1) ?: 0.0
         val prevCal = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
-        val (prevStart, prevEnd) = monthBoundsMillis(prevCal.get(Calendar.YEAR), prevCal.get(Calendar.MONTH))
-        val previousMonthExpense = transactions
-            .filter { it.dateMillis in prevStart..prevEnd && it.parsedType() == TransactionType.EXPENSE }
-            .sumOf { it.amount }
+        val previousMonthKey = prevCal.get(Calendar.YEAR) * 12 + prevCal.get(Calendar.MONTH)
+        val previousMonthExpense = monthlyTotals[previousMonthKey]?.get(1) ?: 0.0
 
         val expenseChangePercent = if (previousMonthExpense > 0.0) {
             ((selectedMonthExpense - previousMonthExpense) / previousMonthExpense) * 100.0
@@ -311,27 +338,24 @@ class FinanceViewModel(
             val pointCal = (cal.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
             val pYear = pointCal.get(Calendar.YEAR)
             val pMonth = pointCal.get(Calendar.MONTH)
-            val (pStart, pEnd) = monthBoundsMillis(pYear, pMonth)
-            val monthItems = transactions.filter { it.dateMillis in pStart..pEnd }
+            val amounts = monthlyTotals[pYear * 12 + pMonth]
             MonthlyTrendPoint(
                 year = pYear,
                 monthZeroBased = pMonth,
                 shortLabel = formatShortMonth(pYear, pMonth, language),
-                income = monthItems.filter { it.parsedType() == TransactionType.INCOME }.sumOf { it.amount },
-                expense = monthItems.filter { it.parsedType() == TransactionType.EXPENSE }.sumOf { it.amount },
+                income = amounts?.get(0) ?: 0.0,
+                expense = amounts?.get(1) ?: 0.0,
                 isSelected = offset == 0
             )
         }
 
         val walletBalances = PaymentMethod.entries.map { method ->
-            val methodItems = transactions.filter { it.parsedPaymentMethod() == method }
-            val mIncome = methodItems.filter { it.parsedType() == TransactionType.INCOME }.sumOf { it.amount }
-            val mExpense = methodItems.filter { it.parsedType() == TransactionType.EXPENSE }.sumOf { it.amount }
+            val amounts = walletTotals.getValue(method)
             WalletBalanceSummary(
                 method = method,
-                income = mIncome,
-                expense = mExpense,
-                netBalance = mIncome - mExpense
+                income = amounts[0],
+                expense = amounts[1],
+                netBalance = amounts[0] - amounts[1]
             )
         }
 
