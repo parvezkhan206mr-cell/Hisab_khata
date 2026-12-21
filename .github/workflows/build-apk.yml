@@ -31,41 +31,25 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
-      - name: Restore stable debug signing key
+      - name: Restore the existing debug signing key
         id: debug_keystore_cache
         uses: actions/cache/restore@v4
         with:
           path: debug.keystore
           key: hisabkhata-debug-keystore-v1
 
-      - name: Configure debug signing key
-        id: debug_keystore
-        env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+      - name: Verify the same debug signing key is present
         run: |
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
-            echo "cache_enabled=false" >> "$GITHUB_OUTPUT"
-          elif [ -f debug.keystore.base64 ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "cache_enabled=false" >> "$GITHUB_OUTPUT"
-          elif [ -f debug.keystore ]; then
-            echo "cache_enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            keytool -genkeypair -v -keystore debug.keystore -storepass android \
-              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-              -validity 10000 -dname "CN=HisabKhata Debug,O=HisabKhata,C=BD"
-            echo "cache_enabled=true" >> "$GITHUB_OUTPUT"
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              echo "::error::The original HisabKhata debug keystore was not restored. Refusing to generate a new key because that would change SHA-1."
+              exit 1
+            fi
           fi
-          echo "DEBUG KEYSTORE SHA-1 (register this for package com.aistudio.hisabkhata.mrxqkp):"
+          echo "Using the existing debug keystore; no new key will be generated."
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -i "SHA1:" | head -n 1
-
-      - name: Cache generated debug signing key
-        if: steps.debug_keystore.outputs.cache_enabled == 'true' && steps.debug_keystore_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: debug.keystore
-          key: hisabkhata-debug-keystore-v1
 
       - name: Run unit tests and build Debug APK
         env:
