@@ -18,6 +18,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
@@ -53,7 +54,7 @@ class FinanceRepository(
         val path = "users/$uid"
         emitAll(
             usersDoc(uid)
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
                     snapshot.toObject(
                         UserProfileDoc::class.java,
@@ -73,7 +74,7 @@ class FinanceRepository(
         val path = "users/$uid/transactions"
         emitAll(
             transactionsCol(uid)
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
                     snapshot.toObjects(
                         TransactionDoc::class.java,
@@ -93,7 +94,7 @@ class FinanceRepository(
         val path = "users/$uid/ledgerEntries"
         emitAll(
             ledgerCol(uid)
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
                 .map { snapshot ->
                     snapshot.toObjects(
                         LedgerEntryDoc::class.java,

@@ -28,6 +28,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import java.util.Calendar
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -139,52 +141,62 @@ class FinanceViewModel(
     private val _errorBanner = MutableStateFlow<String?>(null)
     val errorBanner: StateFlow<String?> = _errorBanner.asStateFlow()
 
+    private val retryTrigger = MutableStateFlow(0)
+    private val bypassLoadingGate = MutableStateFlow(false)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val profileFlow: StateFlow<UiState<UserProfileDoc?>> =
-        repository.observeUserProfile(currentUserId)
-            .toUiState("profile")
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                initialValue = UiState.Loading
-            )
+        retryTrigger.flatMapLatest {
+            repository.observeUserProfile(currentUserId)
+                .toUiState("profile")
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val transactionsFlow: StateFlow<UiState<List<TransactionDoc>>> =
-        repository.observeTransactions(currentUserId)
-            .toUiState("transactions")
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                initialValue = UiState.Loading
-            )
+        retryTrigger.flatMapLatest {
+            repository.observeTransactions(currentUserId)
+                .toUiState("transactions")
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val ledgerFlow: StateFlow<UiState<List<LedgerEntryDoc>>> =
-        repository.observeLedgerEntries(currentUserId)
-            .toUiState("ledgerEntries")
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                initialValue = UiState.Loading
-            )
+        retryTrigger.flatMapLatest {
+            repository.observeLedgerEntries(currentUserId)
+                .toUiState("ledgerEntries")
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
 
     val uiState: StateFlow<UiState<FinanceDashboardUiModel>> = combine(
         profileFlow,
         transactionsFlow,
         ledgerFlow,
-        filterPrefs
-    ) { profileState, txState, ledgerState, prefs ->
+        filterPrefs,
+        bypassLoadingGate
+    ) { profileState, txState, ledgerState, prefs, bypass ->
         val firstError = listOf(profileState, txState, ledgerState)
             .filterIsInstance<UiState.Error>()
             .firstOrNull()
-        if (firstError != null) {
+        if (firstError != null && !bypass) {
             return@combine firstError
         }
-        if (txState is UiState.Loading || ledgerState is UiState.Loading) {
+        if ((txState is UiState.Loading || ledgerState is UiState.Loading) && !bypass) {
             return@combine UiState.Loading
         }
 
         val profile = (profileState as? UiState.Success)?.data
-        val transactions = (txState as UiState.Success).data
-        val ledgerEntries = (ledgerState as UiState.Success).data
+        val transactions = (txState as? UiState.Success)?.data.orEmpty()
+        val ledgerEntries = (ledgerState as? UiState.Success)?.data.orEmpty()
 
         val language = prefs.optimisticLanguage ?: AppLanguage.fromRaw(profile?.language)
         val currency = prefs.optimisticCurrency ?: AppCurrency.fromRaw(profile?.currency)
@@ -690,6 +702,8 @@ class FinanceViewModel(
     }
 
     fun retryInitialization() {
+        bypassLoadingGate.value = false
+        retryTrigger.update { it + 1 }
         viewModelScope.launch {
             _errorBanner.value = null
             repository.ensureUserProfile(currentUserId, displayName)
@@ -697,6 +711,10 @@ class FinanceViewModel(
                     _errorBanner.value = err.localizedMessage ?: "Retry failed"
                 }
         }
+    }
+
+    fun continueToAppWhileSyncing() {
+        bypassLoadingGate.value = true
     }
 
     fun syncNow() {

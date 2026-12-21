@@ -140,6 +140,7 @@ import java.util.Locale
 import com.google.android.gms.ads.MobileAds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -894,18 +895,60 @@ private fun MainLedgerApp(
                     ) {
                         when (val state = uiState) {
                             is UiState.Loading -> {
+                                var slowLoading by remember { mutableStateOf(false) }
+                                LaunchedEffect(Unit) {
+                                    delay(5_000L)
+                                    slowLoading = true
+                                }
                                 Column(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(24.dp),
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
-                                    Spacer(Modifier.height(12.dp))
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(40.dp),
+                                        strokeWidth = 3.dp
+                                    )
+                                    Spacer(Modifier.height(14.dp))
                                     Text(
                                         text = strings.loadingData,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (slowLoading) {
+                                        Spacer(Modifier.height(18.dp))
+                                        Button(
+                                            onClick = { viewModel.continueToAppWhileSyncing() },
+                                            modifier = Modifier.testTag("loading_continue_button")
+                                        ) {
+                                            Text(strings.tabDashboard)
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    slowLoading = false
+                                                    viewModel.retryInitialization()
+                                                },
+                                                modifier = Modifier.testTag("loading_retry_button")
+                                            ) {
+                                                Text(strings.retry)
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    signOut(
+                                                        credentialManager = credentialManager,
+                                                        scope = scope
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("loading_sign_out_button")
+                                            ) {
+                                                Text(strings.signOut)
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -928,8 +971,24 @@ private fun MainLedgerApp(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(Modifier.height(16.dp))
-                                    Button(onClick = { viewModel.retryInitialization() }) {
-                                        Text(strings.retry)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Button(
+                                            onClick = { viewModel.retryInitialization() },
+                                            modifier = Modifier.testTag("error_retry_button")
+                                        ) {
+                                            Text(strings.retry)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                signOut(
+                                                    credentialManager = credentialManager,
+                                                    scope = scope
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("error_sign_out_button")
+                                        ) {
+                                            Text(strings.signOut)
+                                        }
                                     }
                                 }
                             }
