@@ -7,6 +7,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: hisabkhata-android-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,26 +31,46 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
-      - name: Create debug keystore when none is configured
+      - name: Restore stable debug signing key
+        id: debug_keystore_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: debug.keystore
+          key: hisabkhata-debug-keystore-v1
+
+      - name: Configure debug signing key
+        id: debug_keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+            echo "cache_enabled=false" >> "$GITHUB_OUTPUT"
           elif [ -f debug.keystore.base64 ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
+            echo "cache_enabled=false" >> "$GITHUB_OUTPUT"
+          elif [ -f debug.keystore ]; then
+            echo "cache_enabled=true" >> "$GITHUB_OUTPUT"
+          else
             keytool -genkeypair -v -keystore debug.keystore -storepass android \
               -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+              -validity 10000 -dname "CN=HisabKhata Debug,O=HisabKhata,C=BD"
+            echo "cache_enabled=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "DEBUG KEYSTORE SHA-1 (add this to Firebase Android app settings):"
+          echo "DEBUG KEYSTORE SHA-1 (register this for package com.aistudio.hisabkhata.mrxqkp):"
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -i "SHA1:" | head -n 1
 
-      - name: Build Debug APK
+      - name: Cache generated debug signing key
+        if: steps.debug_keystore.outputs.cache_enabled == 'true' && steps.debug_keystore_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: debug.keystore
+          key: hisabkhata-debug-keystore-v1
+
+      - name: Run unit tests and build Debug APK
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
