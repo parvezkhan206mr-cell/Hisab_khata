@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
@@ -58,6 +61,7 @@ import com.example.i18n.stringsFor
 import com.example.model.AppLanguage
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.theme.LocalLedgerColors
+import com.google.firebase.auth.FirebaseAuth
 
 @Composable
 fun AuthScreen(
@@ -71,6 +75,9 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showPrivacySheet by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isEmailSignUp by remember { mutableStateOf(false) }
 
     val strings = stringsFor(language)
     val extended = LocalLedgerColors.current
@@ -213,6 +220,98 @@ fun AuthScreen(
                     }
                 }
 
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email address") },
+                    singleLine = true,
+                    enabled = !isLoading,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth().testTag("email_auth_email")
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    enabled = !isLoading,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth().testTag("email_auth_password")
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        errorMessage = null
+                        val cleanEmail = email.trim()
+                        if (cleanEmail.isBlank() || password.length < 6) {
+                            errorMessage = "Enter a valid email and a password with at least 6 characters."
+                        } else {
+                            isLoading = true
+                            val task = if (isEmailSignUp) {
+                                FirebaseAuth.getInstance().createUserWithEmailAndPassword(cleanEmail, password)
+                            } else {
+                                FirebaseAuth.getInstance().signInWithEmailAndPassword(cleanEmail, password)
+                            }
+                            task.addOnCompleteListener { result ->
+                                isLoading = false
+                                if (result.isSuccessful) {
+                                    onAuthSuccess()
+                                } else {
+                                    errorMessage = result.exception?.localizedMessage ?: "Email authentication failed."
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("email_auth_submit")
+                ) {
+                    Text(if (isEmailSignUp) "Create account with email" else "Sign in with email")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = { isEmailSignUp = !isEmailSignUp; errorMessage = null },
+                        enabled = !isLoading
+                    ) {
+                        Text(if (isEmailSignUp) "Already have an account? Sign in" else "Create an account")
+                    }
+                    if (!isEmailSignUp) {
+                        TextButton(
+                            onClick = {
+                                errorMessage = null
+                                if (email.isBlank()) {
+                                    errorMessage = "Enter your email address first."
+                                } else {
+                                    isLoading = true
+                                    FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim())
+                                        .addOnCompleteListener { result ->
+                                            isLoading = false
+                                            errorMessage = if (result.isSuccessful) {
+                                                "Password reset email sent."
+                                            } else {
+                                                result.exception?.localizedMessage ?: "Could not send reset email."
+                                            }
+                                        }
+                                }
+                            },
+                            enabled = !isLoading
+                        ) {
+                            Text("Forgot password?")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Or continue with Google",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
+                )
                 Button(
                     onClick = {
                         errorMessage = null
