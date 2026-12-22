@@ -43,12 +43,12 @@ jobs:
         run: |
           KEYSTORE_SOURCE="generated"
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
-            if [ -s debug.keystore ]; then
+            if printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore.tmp 2>/dev/null && [ -s debug.keystore.tmp ]; then
+              mv debug.keystore.tmp debug.keystore
               KEYSTORE_SOURCE="secret"
             else
-              rm -f debug.keystore
-              echo "::warning::DEBUG_KEYSTORE_BASE64 secret decoded to an empty file."
+              rm -f debug.keystore.tmp debug.keystore
+              echo "::warning::DEBUG_KEYSTORE_BASE64 is invalid or incomplete. Falling back to repository keystore or generating a new debug keystore."
             fi
           fi
 
