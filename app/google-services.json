@@ -7,43 +7,6 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:220909556182:android:cc8b5c091b2cead64a9477",
-        "android_client_info": {
-          "package_name": "com.aistudio.hisabkhata.mkrtxv"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "220909556182-jk5133d4hu4s4cq1d2hau59fk11jtdjr.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.aistudio.hisabkhata.mkrtxv",
-            "certificate_hash": "7b62b0d93a611552d9c77ac5c922983c2a552e1e"
-          }
-        },
-        {
-          "client_id": "220909556182-ags2cpiuptihje0gklp8mnemnti2qqb2.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDAf071tCtx6C8fIJvBppP1ecnsrkTVavw"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "220909556182-ags2cpiuptihje0gklp8mnemnti2qqb2.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
         "mobilesdk_app_id": "1:220909556182:android:79a050279e0ae5484a9477",
         "android_client_info": {
           "package_name": "com.aistudio.hisabkhata.mrxqkp"
@@ -51,11 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "220909556182-k580vp38l8lrkie0ah21402mok59oicg.apps.googleusercontent.com",
+          "client_id": "220909556182-v0bgcdbdohiu5prgo0euvv8839agl3k3.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.aistudio.hisabkhata.mrxqkp",
-            "certificate_hash": "7b62b0d93a611552d9c77ac5c922983c2a552e1e"
+            "certificate_hash": "d72d4bf6e3abfab9ff5df20944c64ae1659a6c37"
           }
         },
         {
