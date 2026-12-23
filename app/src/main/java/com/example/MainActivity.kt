@@ -351,6 +351,7 @@ private fun MainLedgerApp(
             runCatching {
                 val csv = StatementExporter.buildTransactionsCsv(
                     transactions = currentModel.allTransactions,
+                    ledgerEntries = currentModel.allLedgerEntries,
                     strings = currentStrings,
                     currency = currentModel.currency
                 )
