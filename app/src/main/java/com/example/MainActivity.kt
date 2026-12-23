@@ -1022,10 +1022,6 @@ private fun MainLedgerApp(
                                             prefillLedgerDirection = LedgerDirection.GIVEN
                                             showLedgerSheet = true
                                         },
-                                        onExportCsv = {
-                                            val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                                            exportCsvLauncher.launch("hisabkhata_statement_$dateStamp.csv")
-                                        },
                                         onEditBudget = { showBudgetDialog = true },
                                         onEditTransaction = { tx ->
                                             editingTransaction = tx
