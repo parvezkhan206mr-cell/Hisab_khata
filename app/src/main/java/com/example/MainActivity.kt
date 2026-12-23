@@ -95,6 +95,7 @@ import com.example.data.FinanceRepository
 import com.example.data.InAppUpdateController
 import com.example.data.PremiumPreferences
 import com.example.data.StatementExporter
+import com.example.data.StatementImageExporter
 import com.example.data.UpdateFeedbackEvent
 import com.example.data.authStateFlow
 import com.example.data.signOut
@@ -363,6 +364,35 @@ private fun MainLedgerApp(
             }.onSuccess {
                 showSettingsSheet = false
                 viewModel.notifyCsvExported()
+            }.onFailure { err ->
+                viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
+            }
+        }
+    }
+
+    val exportPngLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/png")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val currentModel = latestModel ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val png = withContext(Dispatchers.Default) {
+                    StatementImageExporter.buildPng(
+                        transactions = currentModel.allTransactions,
+                        ledgerEntries = currentModel.allLedgerEntries,
+                        currency = currentModel.currency,
+                        language = currentModel.language
+                    )
+                }
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Could not open PNG destination.")
+                    stream.use { it.write(png) }
+                }
+            }.onSuccess {
+                showSettingsSheet = false
+                snackbarHostState.showSnackbar(if (latestStrings == stringsFor(com.example.model.AppLanguage.BN)) "PNG স্টেটমেন্ট সংরক্ষণ হয়েছে" else "PNG statement saved")
             }.onFailure { err ->
                 viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
             }
@@ -639,6 +669,10 @@ private fun MainLedgerApp(
             onExportCsv = {
                 val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 exportCsvLauncher.launch("hisabkhata_statement_$dateStamp.csv")
+            },
+            onExportPng = {
+                val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                exportPngLauncher.launch("hisabkhata_statement_$dateStamp.png")
             },
             onSelectThemeMode = { premiumPrefs.setThemeMode(it) },
             onEditBudget = {
