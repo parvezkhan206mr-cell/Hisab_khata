@@ -116,7 +116,7 @@ class InAppUpdateController(context: Context) {
                 if (apk.isNullOrBlank()) {
                     _state.update { it.copy(isChecking = false, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UPDATE_FAILED else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
                 } else if (tag == current || tag.isBlank()) {
-                    _state.update { it.copy(isChecking = false, updateAvailable = false, latestApkUrl = null, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UP_TO_DATE else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
+                    _state.update { it.copy(isChecking = false, updateAvailable = false, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UP_TO_DATE else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
                 } else {
                     latestApkUrl = apk
                     _state.update { it.copy(isChecking = false, updateAvailable = true, availableVersionCode = null, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UPDATE_AVAILABLE else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
