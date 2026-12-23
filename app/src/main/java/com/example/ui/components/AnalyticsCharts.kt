@@ -75,7 +75,6 @@ fun QuickActionsRow(
     onQuickIncome: () -> Unit,
     onQuickExpense: () -> Unit,
     onQuickDue: () -> Unit,
-    onExportCsv: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val extended = LocalLedgerColors.current
@@ -108,15 +107,6 @@ fun QuickActionsRow(
             container = extended.warningContainer.copy(alpha = 0.72f),
             testTag = "quick_action_due",
             onClick = onQuickDue,
-            modifier = Modifier.weight(1f)
-        )
-        QuickActionTile(
-            label = strings.quickReport,
-            icon = Icons.Outlined.FileDownload,
-            tint = MaterialTheme.colorScheme.primary,
-            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-            testTag = "quick_action_csv",
-            onClick = onExportCsv,
             modifier = Modifier.weight(1f)
         )
     }
