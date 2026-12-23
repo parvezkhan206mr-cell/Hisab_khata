@@ -108,6 +108,7 @@ fun SettingsSheet(
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
     onExportCsv: () -> Unit,
+    onExportPng: () -> Unit,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onEditBudget: () -> Unit,
     onToggleLanguage: () -> Unit,
@@ -450,6 +451,22 @@ fun SettingsSheet(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(strings.exportCsvTitle)
+                }
+
+                OutlinedButton(
+                    onClick = onExportPng,
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("export_png_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FileDownload,
+                        contentDescription = if (language == AppLanguage.BN) "PNG ছবি হিসেবে স্টেটমেন্ট" else "Export statement as PNG image",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (language == AppLanguage.BN) "PNG ছবি ডাউনলোড" else "Download PNG image")
                 }
             }
 
