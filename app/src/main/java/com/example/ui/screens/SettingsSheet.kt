@@ -107,7 +107,6 @@ fun SettingsSheet(
     onSyncNow: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
-    onExportCsv: () -> Unit,
     onExportPng: () -> Unit,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onEditBudget: () -> Unit,
@@ -437,22 +436,6 @@ fun SettingsSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FilledTonalButton(
-                    onClick = onExportCsv,
-                    enabled = !isBusy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("export_csv_settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FileDownload,
-                        contentDescription = strings.exportCsvTitle,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(strings.exportCsvTitle)
-                }
-
                 OutlinedButton(
                     onClick = onExportPng,
                     enabled = !isBusy,
