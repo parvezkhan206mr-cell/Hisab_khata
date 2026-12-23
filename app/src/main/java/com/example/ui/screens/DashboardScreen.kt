@@ -83,7 +83,6 @@ fun DashboardScreen(
     onQuickIncome: () -> Unit,
     onQuickExpense: () -> Unit,
     onQuickDue: () -> Unit,
-    onExportCsv: () -> Unit,
     onEditBudget: () -> Unit,
     onEditTransaction: (TransactionDoc) -> Unit,
     onSeeAllTransactions: () -> Unit,
@@ -127,8 +126,7 @@ fun DashboardScreen(
                                 strings = strings,
                                 onQuickIncome = onQuickIncome,
                                 onQuickExpense = onQuickExpense,
-                                onQuickDue = onQuickDue,
-                                onExportCsv = onExportCsv
+                                onQuickDue = onQuickDue
                             )
                             MonthlyBudgetCard(
                                 spent = model.selectedMonthExpense,
@@ -189,8 +187,7 @@ fun DashboardScreen(
                         strings = strings,
                         onQuickIncome = onQuickIncome,
                         onQuickExpense = onQuickExpense,
-                        onQuickDue = onQuickDue,
-                        onExportCsv = onExportCsv
+                        onQuickDue = onQuickDue
                     )
                 }
                 item {
