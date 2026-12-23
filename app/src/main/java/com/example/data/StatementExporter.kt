@@ -21,32 +21,74 @@ object StatementExporter {
      */
     fun buildTransactionsCsv(
         transactions: List<TransactionDoc>,
+        ledgerEntries: List<com.example.model.LedgerEntryDoc>,
         strings: AppStrings,
         currency: AppCurrency
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         val sb = StringBuilder()
         sb.append('\uFEFF')
-        sb.append("Date,Type,Category,Payment Method,Amount (")
-        sb.append(currency.code)
-        sb.append("),Note\r\n")
+        sb.append("SECTION,Date,Type,Person,Category,Payment Method,Given,Received,Amount (")
+            .append(currency.code).append("),Running Balance,Note\r\n")
 
-        transactions.forEach { tx ->
-            val dateStr = dateFormat.format(Date(tx.dateMillis))
-            val typeStr = tx.parsedType().name
-            val categoryStr = strings.categoryLabel(tx.parsedCategory())
-            val paymentStr = strings.paymentLabel(tx.parsedPaymentMethod())
-            val amountStr = String.format(Locale.US, "%.2f", tx.amount)
-            val noteStr = tx.note.replace('\n', ' ').replace('\r', ' ').trim()
-
-            sb.append(csvCell(dateStr)).append(',')
-            sb.append(csvCell(typeStr)).append(',')
-            sb.append(csvCell(categoryStr)).append(',')
-            sb.append(csvCell(paymentStr)).append(',')
-            sb.append(amountStr).append(',')
-            sb.append(csvCell(noteStr, guardFormula = true))
-            sb.append("\r\n")
+        var totalIncome = 0.0
+        var totalExpense = 0.0
+        var cashflowBalance = 0.0
+        transactions.sortedBy { it.dateMillis }.forEach { tx ->
+            val income = tx.parsedType().name == "INCOME"
+            if (income) totalIncome += tx.amount else totalExpense += tx.amount
+            cashflowBalance += if (income) tx.amount else -tx.amount
+            sb.append("TRANSACTION,")
+                .append(csvCell(dateFormat.format(Date(tx.dateMillis)))).append(',')
+                .append(csvCell(if (income) strings.incomeShort else strings.expenseShort)).append(',')
+                .append(',')
+                .append(csvCell(strings.categoryLabel(tx.parsedCategory()))).append(',')
+                .append(csvCell(strings.paymentLabel(tx.parsedPaymentMethod()))).append(',')
+                .append(if (income) String.format(Locale.US, "%.2f", tx.amount) else "0.00").append(',')
+                .append(if (income) "0.00" else String.format(Locale.US, "%.2f", tx.amount)).append(',')
+                .append(String.format(Locale.US, "%.2f", tx.amount)).append(',')
+                .append(String.format(Locale.US, "%.2f", cashflowBalance)).append(',')
+                .append(csvCell(tx.note.replace('\n', ' ').replace('\r', ' ').trim(), guardFormula = true))
+                .append("\r\n")
         }
+
+        sb.append("\r\nSUMMARY,,,,,,,,,\r\n")
+        sb.append("TOTAL INCOME,,,,,,,," ).append(String.format(Locale.US, "%.2f", totalIncome)).append(",,\r\n")
+        sb.append("TOTAL EXPENSE,,,,,,,," ).append(String.format(Locale.US, "%.2f", totalExpense)).append(",,\r\n")
+        sb.append("NET CASHFLOW,,,,,,,," ).append(String.format(Locale.US, "%.2f", totalIncome - totalExpense)).append(",,\r\n")
+
+        var totalGiven = 0.0
+        var totalTaken = 0.0
+        val contactBalances = mutableMapOf<String, Double>()
+        sb.append("\r\nLEDGER DETAILS,,,,,,,,,\r\n")
+        ledgerEntries.sortedBy { it.dateMillis }.forEach { entry ->
+            val given = entry.parsedDirection() == LedgerDirection.GIVEN
+            if (given) totalGiven += entry.amount else totalTaken += entry.amount
+            val key = entry.contactName.trim().lowercase()
+            val signed = if (given) entry.amount else -entry.amount
+            val balance = (contactBalances[key] ?: 0.0) + signed
+            contactBalances[key] = balance
+            sb.append("LEDGER,")
+                .append(csvCell(dateFormat.format(Date(entry.dateMillis)))).append(',')
+                .append(csvCell(if (entry.settlement) "SETTLEMENT" else if (given) "GIVEN / RECEIVABLE" else "TAKEN / PAYABLE")).append(',')
+                .append(csvCell(entry.contactName, guardFormula = true)).append(',')
+                .append(',')
+                .append(',')
+                .append(if (given) String.format(Locale.US, "%.2f", entry.amount) else "0.00").append(',')
+                .append(if (given) "0.00" else String.format(Locale.US, "%.2f", entry.amount)).append(',')
+                .append(String.format(Locale.US, "%.2f", entry.amount)).append(',')
+                .append(String.format(Locale.US, "%.2f", balance)).append(',')
+                .append(csvCell(entry.note.replace('\n', ' ').replace('\r', ' ').trim(), guardFormula = true))
+                .append("\r\n")
+        }
+        val receivable = contactBalances.values.filter { it > 0.005 }.sum()
+        val payable = contactBalances.values.filter { it < -0.005 }.sumOf { abs(it) }
+        sb.append("\r\nLEDGER TOTALS,,,,,,,,,\r\n")
+        sb.append("TOTAL GIVEN,,,,,,").append(String.format(Locale.US, "%.2f", totalGiven)).append(",,\r\n")
+        sb.append("TOTAL TAKEN,,,,,,,").append(String.format(Locale.US, "%.2f", totalTaken)).append(",,\r\n")
+        sb.append("TOTAL RECEIVABLE,,,,,,,").append(String.format(Locale.US, "%.2f", receivable)).append(",,\r\n")
+        sb.append("TOTAL PAYABLE,,,,,,,").append(String.format(Locale.US, "%.2f", payable)).append(",,\r\n")
+        sb.append("NET DUE (RECEIVABLE - PAYABLE),,,,,,,").append(String.format(Locale.US, "%.2f", receivable - payable)).append(",,\r\n")
         return sb.toString()
     }
 
