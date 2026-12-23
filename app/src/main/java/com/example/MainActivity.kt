@@ -94,7 +94,6 @@ import com.example.data.BackupPayload
 import com.example.data.FinanceRepository
 import com.example.data.InAppUpdateController
 import com.example.data.PremiumPreferences
-import com.example.data.StatementExporter
 import com.example.data.StatementImageExporter
 import com.example.data.UpdateFeedbackEvent
 import com.example.data.authStateFlow
@@ -336,34 +335,6 @@ private fun MainLedgerApp(
             }.onSuccess { payload ->
                 showSettingsSheet = false
                 pendingRestore = payload
-            }.onFailure { err ->
-                viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
-            }
-        }
-    }
-
-    val exportCsvLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val currentModel = latestModel ?: return@rememberLauncherForActivityResult
-        val currentStrings = latestStrings
-        scope.launch {
-            runCatching {
-                val csv = StatementExporter.buildTransactionsCsv(
-                    transactions = currentModel.allTransactions,
-                    ledgerEntries = currentModel.allLedgerEntries,
-                    strings = currentStrings,
-                    currency = currentModel.currency
-                )
-                withContext(Dispatchers.IO) {
-                    val stream = context.contentResolver.openOutputStream(uri)
-                        ?: error("Could not open CSV destination.")
-                    stream.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
-                }
-            }.onSuccess {
-                showSettingsSheet = false
-                viewModel.notifyCsvExported()
             }.onFailure { err ->
                 viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
             }
@@ -665,10 +636,6 @@ private fun MainLedgerApp(
             },
             onRestoreBackup = {
                 restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-            },
-            onExportCsv = {
-                val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                exportCsvLauncher.launch("hisabkhata_statement_$dateStamp.csv")
             },
             onExportPng = {
                 val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
