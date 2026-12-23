@@ -70,9 +70,12 @@ jobs:
             echo "::warning::No debug keystore configured. Generated a temporary keystore; Google Sign-In requires registering this SHA-1 in Firebase or setting the DEBUG_KEYSTORE_BASE64 secret."
           fi
 
-          SHA1_LINE=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null | grep -i "SHA1:" | head -n 1 || true)
+          CERT_INFO=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null || true)
+          SHA1_LINE=$(printf '%s\n' "$CERT_INFO" | grep -i "SHA1:" | head -n 1 || true)
+          SHA256_LINE=$(printf '%s\n' "$CERT_INFO" | grep -i "SHA256:" | head -n 1 || true)
           SHA1_CLEAN=$(printf '%s' "$SHA1_LINE" | sed -E 's/.*SHA1:[[:space:]]*//I' | tr -d ':' | tr '[:upper:]' '[:lower:]')
           echo "DEBUG KEYSTORE ($KEYSTORE_SOURCE) $SHA1_LINE"
+          echo "DEBUG KEYSTORE ($KEYSTORE_SOURCE) $SHA256_LINE"
 
           if [ -f app/google-services.json ] && [ -n "$SHA1_CLEAN" ]; then
             if grep -iq "$SHA1_CLEAN" app/google-services.json; then
