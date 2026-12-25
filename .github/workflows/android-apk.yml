@@ -9,6 +9,7 @@ on:
       - "*.gradle.kts"
       - "gradle.properties"
       - "gradlew"
+      - "scripts/prepare_firebase_config.py"
       - "debug.keystore.base64"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
@@ -56,18 +57,12 @@ jobs:
           echo "tag=v${VERSION_NAME}-build" >> "$GITHUB_OUTPUT"
           echo "Detected versionName=$VERSION_NAME"
 
-      - name: Restore Firebase Android configuration
+      - name: Prepare Firebase Android configuration
+        id: firebase_config
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          fi
-          if [ ! -s app/google-services.json ]; then
-            echo "::error::Configure the GOOGLE_SERVICES_JSON GitHub secret with the Firebase Android configuration."
-            exit 1
-          fi
-          python3 -c 'import json; data=json.load(open("app/google-services.json")); assert any(c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.hisabkhata.mrxqkp" for c in data["client"]), "Wrong Firebase Android package"'
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: python3 scripts/prepare_firebase_config.py
 
       - name: Restore or generate debug keystore
         id: keystore

@@ -37,18 +37,12 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Restore Firebase Android configuration
+      - name: Prepare Firebase Android configuration
+        id: firebase_config
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          fi
-          if [ ! -s app/google-services.json ]; then
-            echo "::error::Configure the GOOGLE_SERVICES_JSON GitHub secret with the Firebase Android configuration."
-            exit 1
-          fi
-          python3 -c 'import json; data=json.load(open("app/google-services.json")); assert any(c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.hisabkhata.mrxqkp" for c in data["client"]), "Wrong Firebase Android package"'
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: python3 scripts/prepare_firebase_config.py --allow-test-fixture
 
       - name: Restore or generate debug keystore
         env:
@@ -109,6 +103,7 @@ jobs:
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload Debug APK
+        if: steps.firebase_config.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: HisabKhata-debug-apk
@@ -116,6 +111,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check if release signing secrets are configured
+        if: steps.firebase_config.outputs.configured == 'true'
         id: release_check
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -159,3 +155,10 @@ jobs:
           name: HisabKhata-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Remove CI-only Firebase fixture and APK
+        if: always() && steps.firebase_config.outputs.configured == 'false'
+        run: |
+          rm -f app/src/debug/google-services.json
+          rm -rf app/build/outputs/apk/debug
+          echo "CI compile/test only: add GOOGLE_SERVICES_JSON to generate a distributable APK." >> "$GITHUB_STEP_SUMMARY"

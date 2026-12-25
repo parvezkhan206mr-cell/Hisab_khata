@@ -26,3 +26,9 @@
 - Test account deletion with wrong password / wrong Google user, then with correct credentials; inspect both Firebase Authentication and Firestore. Simulate network failure and retry. Use test accounts only.
 - Check logcat for absence of tokens, email addresses, UIDs, document paths and raw Firebase exception payloads.
 - Verify App Check with the actual release certificate and distribution channel before enforcement.
+
+## GitHub Actions without Firebase configuration
+
+The `Build Android APK` CI workflow can compile the debug variant and run unit tests without repository secrets. In this case, it generates a non-production debug-only `google-services.json` fixture, skips all APK uploads and signed release steps, and removes the fixture and generated debug APK afterward. It does not test genuine Firebase sign-in or connect to the production project. A successful compile/test-only run is not an installable release.
+
+For real APK builds, set either `GOOGLE_SERVICES_JSON` to the complete Android configuration or `GOOGLE_SERVICES_JSON_BASE64` to the base64-encoded contents. The publishing workflow refuses to build with a fixture or missing configuration. Both workflows verify the package and project against the existing Firebase project and require the web OAuth client ID. Gradle read-only caching on pull requests is intentional; it does not prevent Gradle from executing.
