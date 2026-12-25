@@ -7,9 +7,19 @@ image="system-images;android-30;google_apis;x86_64"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 export ANDROID_SERIAL=emulator-5554
 work=$(mktemp -d)
+# SDK tools and the emulator can default to different per-user AVD directories.
+export ANDROID_USER_HOME="$work/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_EMULATOR_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+avd="$ANDROID_AVD_HOME/hisab-start.avd"
 
 sdkmanager --install "platform-tools" "emulator" "$image" > "$work/sdk.log" || { tail -n 20 "$work/sdk.log"; exit 1; }
-avdmanager create avd --force --name hisab-start --package "$image" --device pixel_2 <<<no
+avdmanager create avd --force --name hisab-start --package "$image" --device pixel_2 --path "$avd" <<<no
+test -s "$avd/config.ini"
+# An explicit pointer also supports tools that write their index outside ANDROID_AVD_HOME.
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$avd" > "$ANDROID_AVD_HOME/hisab-start.ini"
+emulator -list-avds | grep -Fx hisab-start
 emulator -avd hisab-start -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -camera-back none -accel on > "$work/emulator.log" 2>&1 &
 emulator_pid=$!
@@ -22,8 +32,9 @@ for attempt in {1..120}; do
 done
 [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]] || { tail -n 40 "$work/emulator.log"; exit 1; }
 adb shell input keyevent 82
-adb shell wm dismiss-keyguard
+adb shell wm dismiss-keyguard || true
 adb install -r "$apk"
+adb shell pm path "$package"
 
 # Check for rendered Compose content, not just a successful activity start.
 check_start() {
@@ -45,6 +56,7 @@ check_start() {
         fi
     done
     echo "::error::App failed to display the login screen or closed during startup."
+    adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
     adb logcat -b crash -d | tail -n 100
     return 1
 }
