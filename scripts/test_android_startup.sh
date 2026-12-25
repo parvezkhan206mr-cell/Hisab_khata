@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Install the actual debug artifact on an isolated GitHub-hosted Android emulator.
+set -euo pipefail
+apk=${1:?Pass an APK path}
+package=com.aistudio.hisabkhata.mrxqkp
+image="system-images;android-30;google_apis;x86_64"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export ANDROID_SERIAL=emulator-5554
+work=$(mktemp -d)
+
+sdkmanager --install "platform-tools" "emulator" "$image" > "$work/sdk.log" || { tail -n 20 "$work/sdk.log"; exit 1; }
+avdmanager create avd --force --name hisab-start --package "$image" --device pixel_2 <<<no
+emulator -avd hisab-start -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
+    -gpu swiftshader_indirect -camera-back none -accel on > "$work/emulator.log" 2>&1 &
+emulator_pid=$!
+trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+
+for attempt in {1..120}; do
+    if ! kill -0 "$emulator_pid" 2>/dev/null; then tail -n 40 "$work/emulator.log"; exit 1; fi
+    if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+    sleep 2
+done
+[[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]] || { tail -n 40 "$work/emulator.log"; exit 1; }
+adb shell input keyevent 82
+adb shell wm dismiss-keyguard
+adb install -r "$apk"
+
+# Check for rendered Compose content, not just a successful activity start.
+check_start() {
+    adb shell am force-stop "$package"
+    adb logcat -b crash -c
+    adb shell am start -W -n "$package/com.example.MainActivity"
+    for attempt in {1..12}; do
+        sleep 2
+        if ! adb shell pidof "$package" > /dev/null; then break; fi
+        if adb shell uiautomator dump /sdcard/start.xml >/dev/null 2>&1 &&
+            adb exec-out cat /sdcard/start.xml > "$work/start.xml" &&
+            grep -q 'Simple, clear personal accounting' "$work/start.xml" &&
+            grep -q "package=\"$package\"" "$work/start.xml"; then
+            sleep 3
+            if adb shell pidof "$package" > /dev/null && ! adb logcat -b crash -d | grep -F "Process: $package,"; then
+                echo "Login screen visible and app process alive."
+                return 0
+            fi
+        fi
+    done
+    echo "::error::App failed to display the login screen or closed during startup."
+    adb logcat -b crash -d | tail -n 100
+    return 1
+}
+echo "Testing first launch"
+check_start
+echo "Testing cold restart"
+check_start

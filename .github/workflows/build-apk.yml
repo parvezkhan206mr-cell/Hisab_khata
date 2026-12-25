@@ -14,6 +14,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      has_firebase: ${{ steps.firebase_config.outputs.configured }}
 
     steps:
       - name: Checkout repository
@@ -162,3 +164,30 @@ jobs:
           rm -f app/src/debug/google-services.json
           rm -rf app/build/outputs/apk/debug
           echo "CI compile/test only: add GOOGLE_SERVICES_JSON to generate a distributable APK." >> "$GITHUB_STEP_SUMMARY"
+
+  startup:
+    name: Check APK startup on Android 11
+    needs: build
+    if: needs.build.outputs.has_firebase == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: HisabKhata-debug-apk
+          path: apk
+      - name: Enable KVM for this runner
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Install, launch and reopen the APK
+        run: bash scripts/test_android_startup.sh apk/app-debug.apk

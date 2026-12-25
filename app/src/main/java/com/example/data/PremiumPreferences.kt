@@ -58,13 +58,14 @@ class PremiumPreferences(context: Context) {
     val state: StateFlow<PremiumPrefsState> = _state.asStateFlow()
 
     private fun readDouble(key: String, fallback: Double): Double {
-        val raw = prefs.getString(key, null)
-        if (raw != null) {
-            return raw.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: fallback
+        // Earlier versions saved floats. Calling getString on a float throws
+        // ClassCastException before the first Compose screen can be drawn.
+        val value = when (val raw = prefs.all[key]) {
+            is String -> raw.toDoubleOrNull()
+            is Number -> raw.toDouble()
+            else -> null
         }
-        return prefs.getFloat(key, fallback.toFloat())
-            .toDouble()
-            .takeIf { it.isFinite() && it >= 0.0 } ?: fallback
+        return value?.takeIf { it.isFinite() && it >= 0.0 } ?: fallback
     }
 
     fun setThemeMode(mode: AppThemeMode) {
