@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -177,6 +179,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        val updates = InAppUpdateController.get(this)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                updates.onResume()
+                updates.pendingPrompt.collect { prompt ->
+                    if (prompt != null) updates.launchPrompt(prompt) { startActivity(it) }
+                }
+            }
+        }
         enableEdgeToEdge()
         CoroutineScope(Dispatchers.IO).launch {
             runCatching { MobileAds.initialize(applicationContext) {} }
@@ -394,31 +405,11 @@ private fun MainLedgerApp(
     val referralCode = remember(currentUserId) { PremiumPreferences.buildReferralCode(currentUserId) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val updateController = remember(context) { InAppUpdateController(context) }
+    val updateController = remember(context) { InAppUpdateController.get(context) }
     val updateState by updateController.state.collectAsStateWithLifecycle()
 
-    val updateFlowLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        updateController.onUpdateFlowResult(result.resultCode)
-    }
-
-    DisposableEffect(lifecycleOwner, updateController) {
-        updateController.registerListener()
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                updateController.checkForUpdates(
-                    manualCheck = false,
-                    autoStartImmediate = true,
-                    launcher = updateFlowLauncher
-                )
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            updateController.unregisterListener()
-        }
+    LaunchedEffect(updateController) {
+        updateController.checkForUpdates(manualCheck = false)
     }
 
     if (currentTab != AppTab.DASHBOARD) {
@@ -534,16 +525,6 @@ private fun MainLedgerApp(
     LaunchedEffect(updateState.lastFeedback, updateState.feedbackToken, strings) {
         val event = updateState.lastFeedback ?: return@LaunchedEffect
         when (event) {
-            UpdateFeedbackEvent.UPDATE_READY_TO_INSTALL -> {
-                val res = snackbarHostState.showSnackbar(
-                    message = strings.updateReadyToInstallMessage,
-                    actionLabel = strings.restartToInstall,
-                    duration = SnackbarDuration.Indefinite
-                )
-                if (res == SnackbarResult.ActionPerformed) {
-                    updateController.completeFlexibleUpdate()
-                }
-            }
             UpdateFeedbackEvent.UPDATE_AVAILABLE -> {
                 val res = snackbarHostState.showSnackbar(
                     message = strings.updateAvailableMessage,
@@ -551,11 +532,11 @@ private fun MainLedgerApp(
                     duration = SnackbarDuration.Long
                 )
                 if (res == SnackbarResult.ActionPerformed) {
-                    updateController.startAvailableUpdate(updateFlowLauncher)
+                    updateController.startAvailableUpdate()
                 }
             }
             UpdateFeedbackEvent.UP_TO_DATE -> snackbarHostState.showSnackbar(strings.upToDateMessage)
-            UpdateFeedbackEvent.PLAY_STORE_UNAVAILABLE -> snackbarHostState.showSnackbar(strings.updatePlayUnavailableMessage)
+            UpdateFeedbackEvent.PERMISSION_NEEDED -> snackbarHostState.showSnackbar(strings.updatePermissionMessage)
             UpdateFeedbackEvent.UPDATE_CANCELLED -> snackbarHostState.showSnackbar(strings.updateCancelledMessage)
             UpdateFeedbackEvent.UPDATE_FAILED -> snackbarHostState.showSnackbar(strings.updateFailedMessage)
         }
@@ -872,19 +853,8 @@ private fun MainLedgerApp(
                 showSettingsSheet = false
                 showPrivacyPolicySheet = true
             },
-            onCheckForUpdates = {
-                updateController.checkForUpdates(
-                    manualCheck = true,
-                    autoStartImmediate = true,
-                    launcher = updateFlowLauncher
-                )
-            },
-            onStartUpdate = {
-                updateController.startAvailableUpdate(updateFlowLauncher)
-            },
-            onInstallDownloadedUpdate = {
-                updateController.completeFlexibleUpdate()
-            },
+            onCheckForUpdates = { updateController.checkForUpdates(manualCheck = true) },
+            onStartUpdate = { updateController.startAvailableUpdate() },
             onSyncNow = { viewModel.syncNow() },
             onExportBackup = {
                 val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

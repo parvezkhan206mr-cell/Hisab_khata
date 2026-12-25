@@ -166,7 +166,13 @@ jobs:
           echo "CI compile/test only: add GOOGLE_SERVICES_JSON to generate a distributable APK." >> "$GITHUB_STEP_SUMMARY"
 
   startup:
-    name: Check APK startup on Android 11
+    name: Check startup and update on API ${{ matrix.api }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    env:
+      API_LEVEL: ${{ matrix.api }}
     needs: build
     if: needs.build.outputs.has_firebase == 'true'
     runs-on: ubuntu-latest

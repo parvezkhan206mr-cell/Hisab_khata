@@ -3,7 +3,8 @@
 set -euo pipefail
 apk=${1:?Pass an APK path}
 package=com.aistudio.hisabkhata.mrxqkp
-image="system-images;android-30;google_apis;x86_64"
+api=${API_LEVEL:-30}
+image="system-images;android-$api;google_apis;x86_64"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 export ANDROID_SERIAL=emulator-5554
 work=$(mktemp -d)
@@ -18,7 +19,7 @@ sdkmanager --install "platform-tools" "emulator" "$image" > "$work/sdk.log" || {
 avdmanager create avd --force --name hisab-start --package "$image" --device pixel_2 --path "$avd" <<<no
 test -s "$avd/config.ini"
 # An explicit pointer also supports tools that write their index outside ANDROID_AVD_HOME.
-printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$avd" > "$ANDROID_AVD_HOME/hisab-start.ini"
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$avd" "$api" > "$ANDROID_AVD_HOME/hisab-start.ini"
 emulator -list-avds | grep -Fx hisab-start
 emulator -avd hisab-start -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -camera-back none -accel on > "$work/emulator.log" 2>&1 &
@@ -64,3 +65,5 @@ echo "Testing first launch"
 check_start
 echo "Testing cold restart"
 check_start
+echo "Testing a staged update after process restart"
+bash scripts/test_android_update.sh "$apk"

@@ -266,9 +266,10 @@ sealed class AppStrings {
     abstract val upToDateMessage: String
     abstract val updateAvailableMessage: String
     abstract val updateDownloadingMessage: String
+    abstract val updateInstallingMessage: String
     abstract val updateReadyToInstallMessage: String
-    abstract val restartToInstall: String
-    abstract val updatePlayUnavailableMessage: String
+    abstract val installUpdate: String
+    abstract val updatePermissionMessage: String
     abstract val updateCancelledMessage: String
     abstract val updateFailedMessage: String
 
@@ -537,13 +538,14 @@ object EnStrings : AppStrings() {
     override val checkingForUpdates = "Checking..."
     override val updateNow = "Update Now"
     override val upToDateMessage = "You're using the latest version"
-    override val updateAvailableMessage = "A new version is available on Google Play"
-    override val updateDownloadingMessage = "Downloading update..."
-    override val updateReadyToInstallMessage = "Update downloaded and ready to install"
-    override val restartToInstall = "Restart"
-    override val updatePlayUnavailableMessage = "Updates are available automatically once installed from Google Play"
+    override val updateAvailableMessage = "Update now to download and install the new version."
+    override val updateInstallingMessage = "Installing… Confirm if Android asks."
+    override val updateDownloadingMessage = "Downloading… Installation will start automatically."
+    override val updateReadyToInstallMessage = "Update downloaded. Tap Install to continue."
+    override val installUpdate = "Install"
+    override val updatePermissionMessage = "Allow installation from HisabKhata to continue."
     override val updateCancelledMessage = "Update cancelled"
-    override val updateFailedMessage = "Couldn't check for updates right now"
+    override val updateFailedMessage = "Update failed. Please try again."
 }
 
 object BnStrings : AppStrings() {
@@ -804,13 +806,14 @@ object BnStrings : AppStrings() {
     override val checkingForUpdates = "যাচাই হচ্ছে..."
     override val updateNow = "এখনই আপডেট"
     override val upToDateMessage = "আপনি সর্বশেষ ভার্সন ব্যবহার করছেন"
-    override val updateAvailableMessage = "Google Play-তে নতুন ভার্সন পাওয়া গেছে"
-    override val updateDownloadingMessage = "আপডেট ডাউনলোড হচ্ছে..."
-    override val updateReadyToInstallMessage = "আপডেট ডাউনলোড সম্পন্ন, ইনস্টলের জন্য প্রস্তুত"
-    override val restartToInstall = "রিস্টার্ট"
-    override val updatePlayUnavailableMessage = "Google Play থেকে ইনস্টল করা হলে আপডেট স্বয়ংক্রিয়ভাবে পাওয়া যাবে"
+    override val updateAvailableMessage = "নতুন সংস্করণ ডাউনলোড ও ইনস্টল করতে এখনই আপডেট করুন।"
+    override val updateInstallingMessage = "ইনস্টল শুরু হচ্ছে… Android অনুমতি চাইলে নিশ্চিত করুন।"
+    override val updateDownloadingMessage = "ডাউনলোড হচ্ছে… শেষ হলেই ইনস্টল শুরু হবে।"
+    override val updateReadyToInstallMessage = "ডাউনলোড শেষ। এগোতে ইনস্টল চাপুন।"
+    override val installUpdate = "ইনস্টল"
+    override val updatePermissionMessage = "আপডেট করতে হিসাবখাতা থেকে ইনস্টলের অনুমতি দিন।"
     override val updateCancelledMessage = "আপডেট বাতিল করা হয়েছে"
-    override val updateFailedMessage = "এই মুহূর্তে আপডেট যাচাই করা যায়নি"
+    override val updateFailedMessage = "আপডেট করা যায়নি। আবার চেষ্টা করুন।"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings =
