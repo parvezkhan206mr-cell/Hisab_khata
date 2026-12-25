@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
 import com.example.model.LedgerDirection
@@ -20,7 +21,8 @@ data class BackupTransactionItem(
     val category: TransactionCategory,
     val paymentMethod: PaymentMethod,
     val note: String,
-    val dateMillis: Long
+    val dateMillis: Long,
+    val scope: AccountScope = AccountScope.PERSONAL
 )
 
 data class BackupLedgerItem(
@@ -30,7 +32,8 @@ data class BackupLedgerItem(
     val settlement: Boolean,
     val amount: Double,
     val note: String,
-    val dateMillis: Long
+    val dateMillis: Long,
+    val scope: AccountScope = AccountScope.PERSONAL
 )
 
 data class BackupPayload(
@@ -66,6 +69,7 @@ object BackupCodec {
                     put("paymentMethod", tx.parsedPaymentMethod().name)
                     put("note", tx.note.take(300))
                     put("dateMillis", tx.dateMillis.coerceAtLeast(0L))
+                    put("scope", tx.parsedScope().name)
                 }
             )
         }
@@ -81,6 +85,7 @@ object BackupCodec {
                     put("amount", entry.amount)
                     put("note", entry.note.take(300))
                     put("dateMillis", entry.dateMillis.coerceAtLeast(0L))
+                    put("scope", entry.parsedScope().name)
                 }
             )
         }
@@ -126,6 +131,7 @@ object BackupCodec {
                 val method = PaymentMethod.fromRaw(obj.optString("paymentMethod", "CASH"))
                 val note = obj.optString("note", "").trim().take(300)
                 val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()).coerceAtLeast(0L)
+                val scope = AccountScope.fromRaw(obj.optString("scope", AccountScope.PERSONAL.name))
                 add(
                     BackupTransactionItem(
                         type = type,
@@ -133,7 +139,8 @@ object BackupCodec {
                         category = category,
                         paymentMethod = method,
                         note = note,
-                        dateMillis = dateMillis
+                        dateMillis = dateMillis,
+                        scope = scope
                     )
                 )
             }
@@ -154,6 +161,7 @@ object BackupCodec {
                 val settlement = obj.optBoolean("settlement", false)
                 val note = obj.optString("note", "").trim().take(300)
                 val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()).coerceAtLeast(0L)
+                val scope = AccountScope.fromRaw(obj.optString("scope", AccountScope.PERSONAL.name))
                 add(
                     BackupLedgerItem(
                         contactName = name,
@@ -162,7 +170,8 @@ object BackupCodec {
                         settlement = settlement,
                         amount = amount,
                         note = note,
-                        dateMillis = dateMillis
+                        dateMillis = dateMillis,
+                        scope = scope
                     )
                 )
             }

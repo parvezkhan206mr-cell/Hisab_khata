@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.example.i18n.AppStrings
 import com.example.i18n.formatCompactDate
 import com.example.i18n.formatMoney
+import com.example.i18n.localizeDigits
 import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
@@ -338,7 +339,7 @@ fun TransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${model.filteredTransactions.size} ${strings.entriesCountSuffix}",
+                        text = "${localizeDigits(model.filteredTransactions.size.toString(), model.language)} ${strings.entriesCountSuffix}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -347,13 +348,13 @@ fun TransactionsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "+${formatMoney(model.filteredIncome, model.currency)}",
+                            text = "+${formatMoney(model.filteredIncome, model.currency, language = model.language)}",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = extended.income
                         )
                         Text(
-                            text = "-${formatMoney(model.filteredExpense, model.currency)}",
+                            text = "-${formatMoney(model.filteredExpense, model.currency, language = model.language)}",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = extended.expense

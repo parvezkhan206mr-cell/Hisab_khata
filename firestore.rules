@@ -52,10 +52,14 @@ service cloud.firestore {
                'SHOPPING',
                'HEALTH',
                'SALARY_FREELANCE',
+               'SALES',
+               'INVENTORY',
+               'BUSINESS_EXPENSE',
                'SAVINGS',
                'OTHER'
              ] &&
-             data.paymentMethod in ['CASH', 'BANK', 'MFS'] &&
+             data.paymentMethod in ['CASH', 'BANK', 'MFS', 'BKASH', 'NAGAD', 'ROCKET', 'OTHER_ACCOUNT'] &&
+             (!('scope' in data) || data.scope in ['PERSONAL', 'BUSINESS']) &&
              data.note is string &&
              data.note.size() <= 300 &&
              data.dateMillis is int &&
@@ -76,6 +80,7 @@ service cloud.firestore {
              data.amount is number &&
              data.amount > 0 &&
              data.amount <= 1000000000 &&
+             (!('scope' in data) || data.scope in ['PERSONAL', 'BUSINESS']) &&
              data.note is string &&
              data.note.size() <= 300 &&
              data.dateMillis is int &&
@@ -155,6 +160,7 @@ service cloud.firestore {
                            'amount',
                            'category',
                            'paymentMethod',
+                           'scope',
                            'note',
                            'dateMillis',
                            'createdAt',
@@ -179,6 +185,7 @@ service cloud.firestore {
                            'amount',
                            'category',
                            'paymentMethod',
+                           'scope',
                            'note',
                            'dateMillis',
                            'updatedAt'
@@ -213,6 +220,7 @@ service cloud.firestore {
                            'direction',
                            'settlement',
                            'amount',
+                           'scope',
                            'note',
                            'dateMillis',
                            'createdAt',
@@ -238,6 +246,7 @@ service cloud.firestore {
                            'direction',
                            'settlement',
                            'amount',
+                           'scope',
                            'note',
                            'dateMillis',
                            'updatedAt'

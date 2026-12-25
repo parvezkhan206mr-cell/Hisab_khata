@@ -16,6 +16,19 @@ enum class AppLanguage {
     }
 }
 
+enum class AccountScope(
+    val labelEn: String,
+    val labelBn: String
+) {
+    PERSONAL("Personal", "ব্যক্তিগত"),
+    BUSINESS("Business", "ব্যবসা");
+
+    companion object {
+        fun fromRaw(raw: String?): AccountScope =
+            entries.firstOrNull { it.name == raw } ?: PERSONAL
+    }
+}
+
 enum class AppCurrency(
     val code: String,
     val symbol: String,
@@ -55,6 +68,9 @@ enum class TransactionCategory(
     SHOPPING("Shopping", "কেনাকাটা", false),
     HEALTH("Health", "স্বাস্থ্য ও চিকিৎসা", false),
     SALARY_FREELANCE("Salary & Freelance", "বেতন ও ফ্রিল্যান্স", true),
+    SALES("Business Sales", "বিক্রয় আয়", true),
+    INVENTORY("Stock & Supplier", "পণ্য ও সাপ্লায়ার", false),
+    BUSINESS_EXPENSE("Business Expense", "ব্যবসায়িক খরচ", false),
     SAVINGS("Savings", "সঞ্চয়", true),
     OTHER("Other", "অন্যান্য", false);
 
@@ -62,10 +78,19 @@ enum class TransactionCategory(
         fun fromRaw(raw: String?): TransactionCategory =
             entries.firstOrNull { it.name == raw } ?: OTHER
 
-        fun forType(type: TransactionType): List<TransactionCategory> = when (type) {
-            TransactionType.INCOME -> listOf(SALARY_FREELANCE, SAVINGS, OTHER)
-            TransactionType.EXPENSE -> listOf(FOOD, TRANSPORT, RENT_BILLS, SHOPPING, HEALTH, SAVINGS, OTHER)
-        }
+        fun forType(type: TransactionType, scope: AccountScope = AccountScope.PERSONAL): List<TransactionCategory> =
+            when (type) {
+                TransactionType.INCOME -> if (scope == AccountScope.BUSINESS) {
+                    listOf(SALES, SALARY_FREELANCE, SAVINGS, OTHER)
+                } else {
+                    listOf(SALARY_FREELANCE, SALES, SAVINGS, OTHER)
+                }
+                TransactionType.EXPENSE -> if (scope == AccountScope.BUSINESS) {
+                    listOf(INVENTORY, BUSINESS_EXPENSE, RENT_BILLS, TRANSPORT, FOOD, SAVINGS, OTHER)
+                } else {
+                    listOf(FOOD, TRANSPORT, RENT_BILLS, SHOPPING, HEALTH, SAVINGS, OTHER)
+                }
+            }
     }
 }
 
@@ -75,7 +100,11 @@ enum class PaymentMethod(
 ) {
     CASH("Cash", "নগদ"),
     BANK("Bank", "ব্যাংক"),
-    MFS("Mobile Wallet / MFS", "মোবাইল ওয়ালেট");
+    BKASH("bKash", "বিকাশ"),
+    NAGAD("Nagad", "নগদ (Nagad)"),
+    ROCKET("Rocket", "রকেট"),
+    MFS("Mobile Wallet", "মোবাইল ওয়ালেট"),
+    OTHER_ACCOUNT("Other Account", "অন্য অ্যাকাউন্ট");
 
     companion object {
         fun fromRaw(raw: String?): PaymentMethod =
@@ -117,12 +146,14 @@ data class TransactionDoc(
     val paymentMethod: String = "CASH",
     val note: String = "",
     val dateMillis: Long = 0L,
+    val scope: String = "PERSONAL",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun parsedType(): TransactionType = TransactionType.fromRaw(type)
     fun parsedCategory(): TransactionCategory = TransactionCategory.fromRaw(category)
     fun parsedPaymentMethod(): PaymentMethod = PaymentMethod.fromRaw(paymentMethod)
+    fun parsedScope(): AccountScope = AccountScope.fromRaw(scope)
 }
 
 @Keep
@@ -137,10 +168,12 @@ data class LedgerEntryDoc(
     val amount: Double = 0.0,
     val note: String = "",
     val dateMillis: Long = 0L,
+    val scope: String = "PERSONAL",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun parsedDirection(): LedgerDirection = LedgerDirection.fromRaw(direction)
+    fun parsedScope(): AccountScope = AccountScope.fromRaw(scope)
 }
 
 data class ContactLedgerSummary(

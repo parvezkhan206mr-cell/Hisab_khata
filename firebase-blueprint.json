@@ -75,6 +75,9 @@
             "SHOPPING",
             "HEALTH",
             "SALARY_FREELANCE",
+            "SALES",
+            "INVENTORY",
+            "BUSINESS_EXPENSE",
             "SAVINGS",
             "OTHER"
           ],
@@ -82,8 +85,13 @@
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["CASH", "BANK", "MFS"],
-          "description": "Payment method: CASH, BANK, or MFS (Mobile Wallet)."
+          "enum": ["CASH", "BANK", "MFS", "BKASH", "NAGAD", "ROCKET", "OTHER_ACCOUNT"],
+          "description": "Payment method or financial account identifier."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["PERSONAL", "BUSINESS"],
+          "description": "Optional account scope (defaults to PERSONAL for legacy records)."
         },
         "note": {
           "type": "string",
@@ -145,6 +153,11 @@
         "amount": {
           "type": "number",
           "description": "Positive monetary amount."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["PERSONAL", "BUSINESS"],
+          "description": "Optional account scope (defaults to PERSONAL for legacy records)."
         },
         "note": {
           "type": "string",

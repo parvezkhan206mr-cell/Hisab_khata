@@ -86,7 +86,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.Storage,
                 title = "২. তথ্যের ব্যবহার",
-                body = "এই তথ্য শুধুমাত্র আপনার ব্যক্তিগত হিসাব সংরক্ষণ, ডিভাইসজুড়ে ক্লাউড সিঙ্ক, ব্যাকআপ/রিস্টোর, CSV স্টেটমেন্ট এক্সপোর্ট এবং আপনার নির্দেশিত শেয়ার বা রেফারেল মেসেজ তৈরির কাজে ব্যবহৃত হয়।"
+                body = "এই তথ্য শুধুমাত্র আপনার ব্যক্তিগত হিসাব সংরক্ষণ, ডিভাইসজুড়ে ক্লাউড সিঙ্ক, ব্যাকআপ/রিস্টোর, PNG স্টেটমেন্ট এক্সপোর্ট এবং আপনার নির্দেশিত শেয়ার বা রেফারেল মেসেজ তৈরির কাজে ব্যবহৃত হয়।"
             ),
             PolicySection(
                 icon = Icons.Outlined.Lock,
@@ -101,7 +101,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.DeleteSweep,
                 title = "৫. আপনার নিয়ন্ত্রণ ও ডেটা মুছে ফেলা",
-                body = "সেটিংস থেকে যেকোনো সময় আপনি JSON ব্যাকআপ বা CSV স্টেটমেন্ট নিতে পারেন, সব লেনদেন মুছতে পারেন অথবা ক্লাউড অ্যাকাউন্টের সব তথ্য স্থায়ীভাবে ডিলিট করে সাইন আউট করতে পারেন।"
+                body = "সেটিংস থেকে যেকোনো সময় আপনি JSON ব্যাকআপ বা PNG স্টেটমেন্ট নিতে পারেন, সব লেনদেন মুছতে পারেন অথবা ক্লাউড অ্যাকাউন্টের সব তথ্য স্থায়ীভাবে ডিলিট করে সাইন আউট করতে পারেন।"
             ),
             PolicySection(
                 icon = Icons.Outlined.ChildCare,
@@ -124,12 +124,12 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.Storage,
                 title = "2. How We Use Your Information",
-                body = "Your data is used strictly to provide personal accounting, category breakdowns, cashflow insights, real-time cloud sync across your devices, manual JSON backup/restore, CSV statement export, and share messages that you explicitly trigger."
+                body = "Your data is used strictly to provide personal accounting, category breakdowns, cashflow insights, real-time cloud sync across your devices, manual JSON backup/restore, PNG statement export, and share messages that you explicitly trigger."
             ),
             PolicySection(
                 icon = Icons.Outlined.Lock,
                 title = "3. Security & Encryption",
-                body = "All cloud traffic is encrypted in transit (TLS). Firestore security rules strictly isolate each user's records so no other account can read or modify your ledger. Backups and CSV exports use Android's zero-permission system file picker, and sensitive local session caches are excluded from device auto-backup."
+                body = "All cloud traffic is encrypted in transit (TLS). Firestore security rules strictly isolate each user's records so no other account can read or modify your ledger. Backups and PNG exports use Android's zero-permission system file picker, and sensitive local session caches are excluded from device auto-backup."
             ),
             PolicySection(
                 icon = Icons.Outlined.Shield,
@@ -139,7 +139,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.DeleteSweep,
                 title = "5. Your Rights & Data Deletion",
-                body = "You have full control over your data. From Settings, you can export your records (JSON or CSV), clear all transactions and ledger entries, or permanently delete your cloud profile and all stored records and sign out immediately."
+                body = "You have full control over your data. From Settings, you can export your records (JSON or PNG statement), clear all transactions and ledger entries, or permanently delete your cloud profile and all stored records and sign out immediately."
             ),
             PolicySection(
                 icon = Icons.Outlined.ChildCare,

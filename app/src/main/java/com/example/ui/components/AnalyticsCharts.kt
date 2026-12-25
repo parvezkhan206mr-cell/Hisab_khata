@@ -20,15 +20,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.TrackChanges
@@ -62,11 +66,13 @@ import androidx.compose.ui.unit.dp
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatMoneyMaybeMasked
+import com.example.i18n.localizeDigits
 import com.example.model.AppCurrency
+import com.example.model.AppLanguage
+import com.example.model.MoneyMath
 import com.example.model.MonthlyTrendPoint
 import com.example.model.WalletBalanceSummary
 import com.example.ui.theme.LocalLedgerColors
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -75,6 +81,7 @@ fun QuickActionsRow(
     onQuickIncome: () -> Unit,
     onQuickExpense: () -> Unit,
     onQuickDue: () -> Unit,
+    onOpenStatement: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val extended = LocalLedgerColors.current
@@ -107,6 +114,15 @@ fun QuickActionsRow(
             container = extended.warningContainer.copy(alpha = 0.72f),
             testTag = "quick_action_due",
             onClick = onQuickDue,
+            modifier = Modifier.weight(1f)
+        )
+        QuickActionTile(
+            label = strings.quickReport,
+            icon = Icons.Outlined.Image,
+            tint = MaterialTheme.colorScheme.primary,
+            container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            testTag = "quick_action_statement",
+            onClick = onOpenStatement,
             modifier = Modifier.weight(1f)
         )
     }
@@ -174,11 +190,12 @@ fun MonthlyBudgetCard(
     strings: AppStrings,
     masked: Boolean,
     onEditBudget: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    language: AppLanguage = AppLanguage.EN
 ) {
     val extended = LocalLedgerColors.current
-    val hasBudget = budgetLimit > 0.0
-    val rawRatio = if (hasBudget) (spent / budgetLimit).toFloat().coerceAtLeast(0f) else 0f
+    val hasBudget = MoneyMath.isPositive(budgetLimit)
+    val rawRatio = if (hasBudget) MoneyMath.ratio(spent, budgetLimit) else 0f
     val clampedProgress = rawRatio.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = clampedProgress,
@@ -290,21 +307,21 @@ fun MonthlyBudgetCard(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     Text(
-                        text = "${formatMoneyMaybeMasked(spent, currency, masked)} / ${formatMoneyMaybeMasked(budgetLimit, currency, masked)}",
+                        text = "${formatMoneyMaybeMasked(spent, currency, masked, language = language)} / ${formatMoneyMaybeMasked(budgetLimit, currency, masked, language = language)}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    val delta = budgetLimit - spent
+                    val delta = MoneyMath.subtract(budgetLimit, spent)
                     Text(
-                        text = if (delta >= 0) {
-                            "${formatMoneyMaybeMasked(delta, currency, masked)} ${strings.budgetRemaining}"
+                        text = if (!MoneyMath.isNegative(delta)) {
+                            "${formatMoneyMaybeMasked(delta, currency, masked, language = language)} ${strings.budgetRemaining}"
                         } else {
-                            "${strings.budgetOverBy} ${formatMoneyMaybeMasked(abs(delta), currency, masked)}"
+                            "${strings.budgetOverBy} ${formatMoneyMaybeMasked(MoneyMath.absValue(delta), currency, masked, language = language)}"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (delta >= 0) extended.income else extended.expense
+                        color = if (!MoneyMath.isNegative(delta)) extended.income else extended.expense
                     )
                 }
 
@@ -319,19 +336,19 @@ fun MonthlyBudgetCard(
                     strokeCap = StrokeCap.Round
                 )
 
-                if (daysRemaining > 0 && budgetLimit > spent) {
-                    val safeDaily = (budgetLimit - spent) / daysRemaining.toDouble()
+                if (daysRemaining > 0 && MoneyMath.isPositive(deltaSafeRemaining(budgetLimit, spent))) {
+                    val safeDaily = MoneyMath.divideSafe(MoneyMath.subtract(budgetLimit, spent), daysRemaining)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${strings.budgetSafeDaily}: ${formatMoneyMaybeMasked(safeDaily, currency, masked)}",
+                            text = "${strings.budgetSafeDaily}: ${formatMoneyMaybeMasked(safeDaily, currency, masked, language = language)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "$daysRemaining ${strings.daysLeftSuffix}",
+                            text = "${localizeDigits(daysRemaining.toString(), language)} ${strings.daysLeftSuffix}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -348,9 +365,13 @@ fun WalletBalancesStrip(
     currency: AppCurrency,
     strings: AppStrings,
     masked: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    language: AppLanguage = AppLanguage.EN
 ) {
     val extended = LocalLedgerColors.current
+    val ordered = remember(wallets) {
+        wallets.sortedByDescending { !MoneyMath.isZero(it.income) || !MoneyMath.isZero(it.expense) }
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -361,19 +382,21 @@ fun WalletBalancesStrip(
             color = MaterialTheme.colorScheme.onBackground
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            wallets.forEach { wallet ->
-                val isPositive = wallet.netBalance >= 0
+            ordered.forEach { wallet ->
+                val isNegative = MoneyMath.isNegative(wallet.netBalance)
                 Surface(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.width(126.dp),
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, extended.cardBorder)
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
@@ -398,10 +421,10 @@ fun WalletBalancesStrip(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = formatMoneyMaybeMasked(wallet.netBalance, currency, masked),
+                            text = formatMoneyMaybeMasked(wallet.netBalance, currency, masked, language = language),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isPositive) MaterialTheme.colorScheme.onSurface else extended.expense,
+                            color = if (!isNegative) MaterialTheme.colorScheme.onSurface else extended.expense,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -413,13 +436,220 @@ fun WalletBalancesStrip(
 }
 
 @Composable
+fun TodaySummaryStrip(
+    todayIncome: Double,
+    todayExpense: Double,
+    todayCount: Int,
+    currency: AppCurrency,
+    strings: AppStrings,
+    masked: Boolean,
+    language: AppLanguage,
+    modifier: Modifier = Modifier
+) {
+    val extended = LocalLedgerColors.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Today,
+                        contentDescription = strings.todaySummaryTitle,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = strings.todaySummaryTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${localizeDigits(todayCount.toString(), language)} ${strings.todayEntriesSuffix}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = formatMoneyMaybeMasked(todayIncome, currency, masked, showSign = !masked, isPositive = true, language = language),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = extended.income
+                )
+                Text(
+                    text = formatMoneyMaybeMasked(todayExpense, currency, masked, showSign = !masked, isPositive = false, language = language),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = extended.expense
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SavingsGoalCard(
+    goalName: String,
+    goalTarget: Double,
+    savedAmount: Double,
+    currency: AppCurrency,
+    strings: AppStrings,
+    masked: Boolean,
+    language: AppLanguage,
+    onEditGoal: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extended = LocalLedgerColors.current
+    val hasGoal = MoneyMath.isPositive(goalTarget)
+    val ratio = if (hasGoal) MoneyMath.ratio(savedAmount, goalTarget) else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = ratio,
+        animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+        label = "savingsGoalProgress"
+    )
+    val isReached = hasGoal && ratio >= 1f
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Savings,
+                            contentDescription = strings.savingsGoalTitle,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = if (goalName.isNotBlank()) goalName else strings.savingsGoalTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (hasGoal) {
+                            Text(
+                                text = if (isReached) strings.savingsGoalReached
+                                else localizeDigits("${(ratio * 100f).roundToInt()}%", language),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isReached) extended.income else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = onEditGoal,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("edit_savings_goal_button")
+                ) {
+                    Text(if (hasGoal) strings.editSavingsGoal else strings.setSavingsGoal)
+                }
+            }
+
+            if (!hasGoal) {
+                Text(
+                    text = strings.savingsGoalHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        text = "${formatMoneyMaybeMasked(savedAmount, currency, masked, language = language)} / ${formatMoneyMaybeMasked(goalTarget, currency, masked, language = language)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val remaining = MoneyMath.subtract(goalTarget, savedAmount)
+                    if (MoneyMath.isPositive(remaining)) {
+                        Text(
+                            text = "${formatMoneyMaybeMasked(remaining, currency, masked, language = language)} ${strings.budgetRemaining}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(9.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = if (isReached) extended.income else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    strokeCap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+private fun deltaSafeRemaining(budget: Double, spent: Double): Double =
+    MoneyMath.subtract(budget, spent)
+
+@Composable
 fun SmartInsightsRow(
     dailyAverageExpense: Double,
     expenseChangePercent: Double?,
     currency: AppCurrency,
     strings: AppStrings,
     masked: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    language: AppLanguage = AppLanguage.EN
 ) {
     val extended = LocalLedgerColors.current
     Row(
@@ -460,7 +690,7 @@ fun SmartInsightsRow(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = formatMoneyMaybeMasked(dailyAverageExpense, currency, masked),
+                        text = formatMoneyMaybeMasked(dailyAverageExpense, currency, masked, language = language),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -526,7 +756,7 @@ fun SmartInsightsRow(
                             strings.firstMonthData
                         } else {
                             val sign = if (change > 0) "+" else ""
-                            "$sign${change.roundToInt()}%"
+                            localizeDigits("$sign${change.roundToInt()}%", language)
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,

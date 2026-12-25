@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import com.example.R
+import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
 import com.example.model.LedgerDirection
@@ -218,7 +219,8 @@ class FinanceRepository(
         category: TransactionCategory,
         paymentMethod: PaymentMethod,
         note: String,
-        dateMillis: Long
+        dateMillis: Long,
+        scope: AccountScope = AccountScope.PERSONAL
     ): Result<Unit> {
         var docPath = "users/$userId/transactions"
         return try {
@@ -237,6 +239,7 @@ class FinanceRepository(
                 "paymentMethod" to paymentMethod.name,
                 "note" to safeNote,
                 "dateMillis" to dateMillis,
+                "scope" to scope.name,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -258,7 +261,8 @@ class FinanceRepository(
         category: TransactionCategory,
         paymentMethod: PaymentMethod,
         note: String,
-        dateMillis: Long
+        dateMillis: Long,
+        scope: AccountScope = AccountScope.PERSONAL
     ): Result<Unit> {
         val docPath = "users/$userId/transactions/$transactionId"
         return try {
@@ -276,6 +280,7 @@ class FinanceRepository(
                     "paymentMethod" to paymentMethod.name,
                     "note" to safeNote,
                     "dateMillis" to dateMillis,
+                    "scope" to scope.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -312,7 +317,8 @@ class FinanceRepository(
         settlement: Boolean,
         amount: Double,
         note: String,
-        dateMillis: Long
+        dateMillis: Long,
+        scope: AccountScope = AccountScope.PERSONAL
     ): Result<Unit> {
         var docPath = "users/$userId/ledgerEntries"
         return try {
@@ -335,6 +341,7 @@ class FinanceRepository(
                 "amount" to amount,
                 "note" to safeNote,
                 "dateMillis" to dateMillis,
+                "scope" to scope.name,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -357,7 +364,8 @@ class FinanceRepository(
         settlement: Boolean,
         amount: Double,
         note: String,
-        dateMillis: Long
+        dateMillis: Long,
+        scope: AccountScope = AccountScope.PERSONAL
     ): Result<Unit> {
         val docPath = "users/$userId/ledgerEntries/$entryId"
         return try {
@@ -377,6 +385,7 @@ class FinanceRepository(
                     "amount" to amount,
                     "note" to note.trim().take(300),
                     "dateMillis" to dateMillis,
+                    "scope" to scope.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -479,6 +488,7 @@ class FinanceRepository(
                     "paymentMethod" to item.paymentMethod.name,
                     "note" to item.note.trim().take(300),
                     "dateMillis" to item.dateMillis.coerceAtLeast(0L),
+                    "scope" to item.scope.name,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -494,6 +504,7 @@ class FinanceRepository(
                     "amount" to entry.amount,
                     "note" to entry.note.trim().take(300),
                     "dateMillis" to entry.dateMillis.coerceAtLeast(0L),
+                    "scope" to entry.scope.name,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )

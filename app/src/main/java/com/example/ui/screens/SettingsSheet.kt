@@ -30,14 +30,18 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.Switch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +80,8 @@ import com.example.data.InAppUpdateUiState
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatSyncTime
+import com.example.i18n.localizeDigits
+import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
 import com.example.ui.theme.LocalLedgerColors
@@ -90,7 +96,13 @@ fun SettingsSheet(
     language: AppLanguage,
     currency: AppCurrency,
     themeMode: AppThemeMode,
+    accountScope: AccountScope,
     monthlyBudget: Double,
+    savingsGoalName: String,
+    savingsGoalTarget: Double,
+    pinLockEnabled: Boolean,
+    notificationsEnabled: Boolean,
+    reminderHour: Int,
     strings: AppStrings,
     isBusy: Boolean,
     isSyncing: Boolean,
@@ -107,9 +119,15 @@ fun SettingsSheet(
     onSyncNow: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
-    onExportPng: () -> Unit,
+    onOpenStatement: () -> Unit,
     onSelectThemeMode: (AppThemeMode) -> Unit,
+    onSelectAccountScope: (AccountScope) -> Unit,
     onEditBudget: () -> Unit,
+    onEditSavingsGoal: () -> Unit,
+    onSetupOrChangePin: () -> Unit,
+    onDisablePin: () -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onSelectReminderHour: (Int) -> Unit,
     onToggleLanguage: () -> Unit,
     onSelectCurrency: (AppCurrency) -> Unit,
     onClearAllData: () -> Unit,
@@ -187,6 +205,122 @@ fun SettingsSheet(
                     text = strings.settingsTitle,
                     style = MaterialTheme.typography.headlineSmall
                 )
+            }
+
+            // User Account & Cloud Sync Card
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, extended.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val initial = userDisplayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "U"
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = initial,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = userDisplayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = userEmail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudDone,
+                                    contentDescription = strings.cloudSyncActive,
+                                    tint = extended.income,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = strings.cloudSyncActive,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = extended.income
+                                )
+                            }
+                            Text(
+                                text = if (lastSyncedMillis != null) {
+                                    "${strings.lastSyncedLabel}: ${formatSyncTime(lastSyncedMillis, language)}"
+                                } else {
+                                    "${strings.offlineCacheReady} • $transactionsCount ${strings.transactionsCountSuffix}, $ledgerEntriesCount ${strings.ledgerEntriesCountSuffix}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = onSyncNow,
+                            enabled = !isSyncing && !isBusy,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("sync_now_button")
+                        ) {
+                            if (isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.syncing, style = MaterialTheme.typography.labelMedium)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Sync,
+                                    contentDescription = strings.syncNow,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.syncNow, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
             }
 
             // Invite Friends & Referral Card
@@ -320,20 +454,20 @@ fun SettingsSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(
-                    onClick = onExportPng,
+                FilledTonalButton(
+                    onClick = onOpenStatement,
                     enabled = !isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("export_png_settings_button")
+                        .testTag("open_statement_settings_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.FileDownload,
-                        contentDescription = if (language == AppLanguage.BN) "PNG ছবি হিসেবে স্টেটমেন্ট" else "Export statement as PNG image",
+                        imageVector = Icons.Outlined.Image,
+                        contentDescription = strings.statementSheetTitle,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(if (language == AppLanguage.BN) "PNG ছবি ডাউনলোড" else "Download PNG image")
+                    Text(strings.statementSheetTitle)
                 }
             }
 
@@ -387,7 +521,7 @@ fun SettingsSheet(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (monthlyBudget > 0.0) {
-                            "${strings.monthlyBudgetTitle}: ${formatMoney(monthlyBudget, currency)}"
+                            "${strings.monthlyBudgetTitle}: ${formatMoney(monthlyBudget, currency, language = language)}"
                         } else {
                             strings.setBudget
                         }
@@ -398,6 +532,166 @@ fun SettingsSheet(
                         contentDescription = strings.editBudget,
                         modifier = Modifier.size(15.dp)
                     )
+                }
+                OutlinedButton(
+                    onClick = onEditSavingsGoal,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_savings_goal_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Savings,
+                        contentDescription = strings.savingsGoalTitle,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (savingsGoalTarget > 0.0) {
+                            "${savingsGoalName.ifBlank { strings.savingsGoalTitle }}: ${formatMoney(savingsGoalTarget, currency, language = language)}"
+                        } else {
+                            strings.setSavingsGoal
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = strings.accountModeLabel,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = accountScope == AccountScope.PERSONAL,
+                        onClick = { onSelectAccountScope(AccountScope.PERSONAL) },
+                        label = { Text(strings.scopePersonal) },
+                        modifier = Modifier.testTag("settings_scope_personal")
+                    )
+                    FilterChip(
+                        selected = accountScope == AccountScope.BUSINESS,
+                        onClick = { onSelectAccountScope(AccountScope.BUSINESS) },
+                        label = { Text(strings.scopeBusiness) },
+                        modifier = Modifier.testTag("settings_scope_business")
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            // PIN Lock & Daily Reminder Notifications
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
+                    border = BorderStroke(1.dp, extended.cardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = strings.pinLockTitle,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = strings.pinLockTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = if (pinLockEnabled) strings.pinLockEnabledLabel else strings.pinLockDesc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = onSetupOrChangePin,
+                                modifier = Modifier.testTag("settings_pin_setup_button")
+                            ) {
+                                Text(if (pinLockEnabled) strings.changePinButton else strings.enablePinButton)
+                            }
+                            if (pinLockEnabled) {
+                                OutlinedButton(
+                                    onClick = onDisablePin,
+                                    modifier = Modifier.testTag("settings_pin_disable_button")
+                                ) {
+                                    Text(strings.disablePinButton)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
+                    border = BorderStroke(1.dp, extended.cardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.NotificationsActive,
+                                    contentDescription = strings.dailyReminderTitle,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = strings.dailyReminderTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = strings.dailyReminderDesc,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = notificationsEnabled,
+                                onCheckedChange = onToggleNotifications,
+                                modifier = Modifier.testTag("daily_reminder_switch")
+                            )
+                        }
+                        if (notificationsEnabled) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(8 to "8 AM", 12 to "12 PM", 18 to "6 PM", 20 to "8 PM", 21 to "9 PM").forEach { (hour, label) ->
+                                    FilterChip(
+                                        selected = reminderHour == hour,
+                                        onClick = { onSelectReminderHour(hour) },
+                                        label = { Text(localizeDigits(label, language)) }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

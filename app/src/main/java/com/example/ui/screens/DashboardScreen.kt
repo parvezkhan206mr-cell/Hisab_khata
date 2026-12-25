@@ -54,17 +54,26 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoneyMaybeMasked
 import com.example.i18n.formatMonthYear
+import com.example.i18n.formatYearLabel
+import com.example.i18n.localizeDigits
+import com.example.model.AccountScope
+import com.example.model.AppLanguage
 import com.example.model.TransactionDoc
+import com.example.ui.DashboardPeriodMode
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MonthlyBudgetCard
 import com.example.ui.components.MonthlyCashflowBarChart
 import com.example.ui.components.QuickActionsRow
+import com.example.ui.components.SavingsGoalCard
 import com.example.ui.components.SmartInsightsRow
 import com.example.ui.components.SpendingDonutChart
+import com.example.ui.components.TodaySummaryStrip
 import com.example.ui.components.TransactionRowCard
 import com.example.ui.components.WalletBalancesStrip
 import com.example.ui.theme.LocalLedgerColors
@@ -76,14 +85,19 @@ fun DashboardScreen(
     model: FinanceDashboardUiModel,
     strings: AppStrings,
     monthlyBudget: Double,
+    savingsGoalName: String,
+    savingsGoalTarget: Double,
     privacyMasked: Boolean,
     onTogglePrivacy: () -> Unit,
-    onShiftMonth: (Int) -> Unit,
-    onToggleAllTime: (Boolean) -> Unit,
+    onShiftPeriod: (Int) -> Unit,
+    onSetPeriodMode: (DashboardPeriodMode) -> Unit,
+    onSetScope: (AccountScope) -> Unit,
     onQuickIncome: () -> Unit,
     onQuickExpense: () -> Unit,
     onQuickDue: () -> Unit,
+    onOpenStatement: () -> Unit,
     onEditBudget: () -> Unit,
+    onEditSavingsGoal: () -> Unit,
     onEditTransaction: (TransactionDoc) -> Unit,
     onSeeAllTransactions: () -> Unit,
     onOpenLedgerTab: () -> Unit,
@@ -101,8 +115,9 @@ fun DashboardScreen(
                 PeriodSelectorBar(
                     model = model,
                     strings = strings,
-                    onShiftMonth = onShiftMonth,
-                    onToggleAllTime = onToggleAllTime
+                    onShiftPeriod = onShiftPeriod,
+                    onSetPeriodMode = onSetPeriodMode,
+                    onSetScope = onSetScope
                 )
             }
 
@@ -126,7 +141,17 @@ fun DashboardScreen(
                                 strings = strings,
                                 onQuickIncome = onQuickIncome,
                                 onQuickExpense = onQuickExpense,
-                                onQuickDue = onQuickDue
+                                onQuickDue = onQuickDue,
+                                onOpenStatement = onOpenStatement
+                            )
+                            TodaySummaryStrip(
+                                todayIncome = model.todayIncome,
+                                todayExpense = model.todayExpense,
+                                todayCount = model.todayCount,
+                                currency = model.currency,
+                                strings = strings,
+                                masked = privacyMasked,
+                                language = model.language
                             )
                             MonthlyBudgetCard(
                                 spent = model.selectedMonthExpense,
@@ -135,7 +160,18 @@ fun DashboardScreen(
                                 currency = model.currency,
                                 strings = strings,
                                 masked = privacyMasked,
-                                onEditBudget = onEditBudget
+                                onEditBudget = onEditBudget,
+                                language = model.language
+                            )
+                            SavingsGoalCard(
+                                goalName = savingsGoalName,
+                                goalTarget = savingsGoalTarget,
+                                savedAmount = model.savingsGoalSaved,
+                                currency = model.currency,
+                                strings = strings,
+                                masked = privacyMasked,
+                                language = model.language,
+                                onEditGoal = onEditSavingsGoal
                             )
                             LedgerOverviewStrip(
                                 model = model,
@@ -152,14 +188,16 @@ fun DashboardScreen(
                                 wallets = model.walletBalances,
                                 currency = model.currency,
                                 strings = strings,
-                                masked = privacyMasked
+                                masked = privacyMasked,
+                                language = model.language
                             )
                             SmartInsightsRow(
                                 dailyAverageExpense = model.dailyAverageExpense,
                                 expenseChangePercent = model.expenseChangePercent,
                                 currency = model.currency,
                                 strings = strings,
-                                masked = privacyMasked
+                                masked = privacyMasked,
+                                language = model.language
                             )
                             MonthlyCashflowBarChart(
                                 trends = model.monthlyTrends,
@@ -187,7 +225,19 @@ fun DashboardScreen(
                         strings = strings,
                         onQuickIncome = onQuickIncome,
                         onQuickExpense = onQuickExpense,
-                        onQuickDue = onQuickDue
+                        onQuickDue = onQuickDue,
+                        onOpenStatement = onOpenStatement
+                    )
+                }
+                item {
+                    TodaySummaryStrip(
+                        todayIncome = model.todayIncome,
+                        todayExpense = model.todayExpense,
+                        todayCount = model.todayCount,
+                        currency = model.currency,
+                        strings = strings,
+                        masked = privacyMasked,
+                        language = model.language
                     )
                 }
                 item {
@@ -198,7 +248,20 @@ fun DashboardScreen(
                         currency = model.currency,
                         strings = strings,
                         masked = privacyMasked,
-                        onEditBudget = onEditBudget
+                        onEditBudget = onEditBudget,
+                        language = model.language
+                    )
+                }
+                item {
+                    SavingsGoalCard(
+                        goalName = savingsGoalName,
+                        goalTarget = savingsGoalTarget,
+                        savedAmount = model.savingsGoalSaved,
+                        currency = model.currency,
+                        strings = strings,
+                        masked = privacyMasked,
+                        language = model.language,
+                        onEditGoal = onEditSavingsGoal
                     )
                 }
                 item {
@@ -206,7 +269,8 @@ fun DashboardScreen(
                         wallets = model.walletBalances,
                         currency = model.currency,
                         strings = strings,
-                        masked = privacyMasked
+                        masked = privacyMasked,
+                        language = model.language
                     )
                 }
                 item {
@@ -215,7 +279,8 @@ fun DashboardScreen(
                         expenseChangePercent = model.expenseChangePercent,
                         currency = model.currency,
                         strings = strings,
-                        masked = privacyMasked
+                        masked = privacyMasked,
+                        language = model.language
                     )
                 }
                 item {
@@ -305,71 +370,116 @@ fun DashboardScreen(
 private fun PeriodSelectorBar(
     model: FinanceDashboardUiModel,
     strings: AppStrings,
-    onShiftMonth: (Int) -> Unit,
-    onToggleAllTime: (Boolean) -> Unit
+    onShiftPeriod: (Int) -> Unit,
+    onSetPeriodMode: (DashboardPeriodMode) -> Unit,
+    onSetScope: (AccountScope) -> Unit
 ) {
     val extended = LocalLedgerColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, extended.cardBorder)
+    val nextEnabled = when (model.dashboardPeriodMode) {
+        DashboardPeriodMode.ALL_TIME -> false
+        DashboardPeriodMode.YEARLY -> model.filters.dashboardYearOffset < 0
+        DashboardPeriodMode.MONTHLY -> model.filters.dashboardMonthOffset < 0
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 4.dp)
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extended.cardBorder)
             ) {
-                IconButton(
-                    onClick = { onShiftMonth(-1) },
-                    modifier = Modifier.testTag("prev_month_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronLeft,
-                        contentDescription = "Previous month"
-                    )
-                }
-                Text(
-                    text = if (model.isDashboardAllTime) {
-                        strings.allTime
-                    } else {
-                        formatMonthYear(
-                            model.selectedYear,
-                            model.selectedMonthZeroBased,
-                            model.language
+                    IconButton(
+                        onClick = { onShiftPeriod(-1) },
+                        modifier = Modifier.testTag("prev_period_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronLeft,
+                            contentDescription = "Previous period"
                         )
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                IconButton(
-                    onClick = { onShiftMonth(1) },
-                    enabled = !model.isDashboardAllTime && model.filters.dashboardMonthOffset < 0,
-                    modifier = Modifier.testTag("next_month_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = "Next month"
+                    }
+                    Text(
+                        text = when (model.dashboardPeriodMode) {
+                            DashboardPeriodMode.ALL_TIME -> strings.allTime
+                            DashboardPeriodMode.YEARLY -> formatYearLabel(model.selectedYear, model.language)
+                            DashboardPeriodMode.MONTHLY -> formatMonthYear(
+                                model.selectedYear,
+                                model.selectedMonthZeroBased,
+                                model.language
+                            )
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
+                    IconButton(
+                        onClick = { onShiftPeriod(1) },
+                        enabled = nextEnabled,
+                        modifier = Modifier.testTag("next_period_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = "Next period"
+                        )
+                    }
                 }
             }
+
+            FilterChip(
+                selected = model.activeScope == AccountScope.BUSINESS,
+                onClick = {
+                    val next = if (model.activeScope == AccountScope.PERSONAL) {
+                        AccountScope.BUSINESS
+                    } else {
+                        AccountScope.PERSONAL
+                    }
+                    onSetScope(next)
+                },
+                label = {
+                    Text(
+                        text = if (model.activeScope == AccountScope.BUSINESS) {
+                            strings.scopeBusiness
+                        } else {
+                            strings.scopePersonal
+                        },
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                },
+                modifier = Modifier.testTag("toggle_account_scope_chip")
+            )
         }
 
-        FilterChip(
-            selected = model.isDashboardAllTime,
-            onClick = { onToggleAllTime(!model.isDashboardAllTime) },
-            label = {
-                Text(
-                    text = if (model.isDashboardAllTime) strings.monthly else strings.allTime,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            },
-            modifier = Modifier.testTag("toggle_all_time_chip")
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = model.dashboardPeriodMode == DashboardPeriodMode.MONTHLY,
+                onClick = { onSetPeriodMode(DashboardPeriodMode.MONTHLY) },
+                label = { Text(strings.monthly) },
+                modifier = Modifier.testTag("period_monthly_chip")
+            )
+            FilterChip(
+                selected = model.dashboardPeriodMode == DashboardPeriodMode.YEARLY,
+                onClick = { onSetPeriodMode(DashboardPeriodMode.YEARLY) },
+                label = { Text(strings.yearly) },
+                modifier = Modifier.testTag("period_yearly_chip")
+            )
+            FilterChip(
+                selected = model.dashboardPeriodMode == DashboardPeriodMode.ALL_TIME,
+                onClick = { onSetPeriodMode(DashboardPeriodMode.ALL_TIME) },
+                label = { Text(strings.allTime) },
+                modifier = Modifier.testTag("period_all_time_chip")
+            )
+        }
     }
 }
 
@@ -439,9 +549,9 @@ private fun BalanceOverviewCard(
                         ) {
                             Text(
                                 text = if (isPositiveRate) {
-                                    "${strings.savingsRateLabel} $savingsRate%"
+                                    "${strings.savingsRateLabel} ${localizeDigits("$savingsRate%", model.language)}"
                                 } else {
-                                    "${strings.deficitLabel} $savingsRate%"
+                                    "${strings.deficitLabel} ${localizeDigits("$savingsRate%", model.language)}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -466,7 +576,7 @@ private fun BalanceOverviewCard(
 
             Spacer(Modifier.height(2.dp))
             Text(
-                text = formatMoneyMaybeMasked(model.dashboardNetBalance, model.currency, masked),
+                text = formatMoneyMaybeMasked(model.dashboardNetBalance, model.currency, masked, language = model.language),
                 style = MaterialTheme.typography.displaySmall,
                 color = Color.White,
                 maxLines = 1,
@@ -481,14 +591,14 @@ private fun BalanceOverviewCard(
             ) {
                 SummarySplitTile(
                     label = strings.totalIncome,
-                    amount = formatMoneyMaybeMasked(model.dashboardIncome, model.currency, masked),
+                    amount = formatMoneyMaybeMasked(model.dashboardIncome, model.currency, masked, language = model.language),
                     icon = Icons.Outlined.ArrowDownward,
                     accentColor = Color(0xFF6EE7B7),
                     modifier = Modifier.weight(1f)
                 )
                 SummarySplitTile(
                     label = strings.totalExpense,
-                    amount = formatMoneyMaybeMasked(model.dashboardExpense, model.currency, masked),
+                    amount = formatMoneyMaybeMasked(model.dashboardExpense, model.currency, masked, language = model.language),
                     icon = Icons.Outlined.ArrowUpward,
                     accentColor = Color(0xFFFDA4AF),
                     modifier = Modifier.weight(1f)
@@ -605,13 +715,13 @@ private fun LedgerOverviewStrip(
                     Spacer(Modifier.height(2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "${strings.receivableLabel}: ${formatMoneyMaybeMasked(model.totalReceivable, model.currency, masked)}",
+                            text = "${strings.receivableLabel}: ${formatMoneyMaybeMasked(model.totalReceivable, model.currency, masked, language = model.language)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = extended.income
                         )
                         Text(
-                            text = "${strings.payableLabel}: ${formatMoneyMaybeMasked(model.totalPayable, model.currency, masked)}",
+                            text = "${strings.payableLabel}: ${formatMoneyMaybeMasked(model.totalPayable, model.currency, masked, language = model.language)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = extended.expense
@@ -668,7 +778,8 @@ private fun CategoryBreakdownCard(
                         totalExpense = model.dashboardExpense,
                         currency = model.currency,
                         centerLabel = strings.totalExpense,
-                        masked = masked
+                        masked = masked,
+                        language = model.language
                     )
                 }
 
@@ -708,7 +819,7 @@ private fun CategoryBreakdownCard(
                                     )
                                 }
                                 Text(
-                                    text = "${formatMoneyMaybeMasked(item.amount, model.currency, masked)} (${(item.percentage * 100).roundToInt()}%)",
+                                    text = "${formatMoneyMaybeMasked(item.amount, model.currency, masked, language = model.language)} (${localizeDigits("${(item.percentage * 100).roundToInt()}%", model.language)})",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )

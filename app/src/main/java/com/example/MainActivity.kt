@@ -1,5 +1,10 @@
 package com.example
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -7,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -94,7 +100,8 @@ import com.example.data.BackupPayload
 import com.example.data.FinanceRepository
 import com.example.data.InAppUpdateController
 import com.example.data.PremiumPreferences
-import com.example.data.StatementImageExporter
+import com.example.data.ReminderScheduler
+import com.example.data.StatementPngGenerator
 import com.example.data.UpdateFeedbackEvent
 import com.example.data.authStateFlow
 import com.example.data.signOut
@@ -102,6 +109,7 @@ import com.example.i18n.AppStrings
 import com.example.i18n.normalizeDigits
 import com.example.i18n.sanitizeAmountInput
 import com.example.i18n.stringsFor
+import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
@@ -109,6 +117,7 @@ import com.example.model.LedgerEntryDoc
 import com.example.model.TransactionDoc
 import com.example.model.TransactionType
 import com.example.model.UiState
+import com.example.ui.DashboardPeriodMode
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.FinanceViewModel
 import com.example.ui.StatusFeedback
@@ -119,10 +128,13 @@ import com.example.ui.screens.AddEditTransactionSheet
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.LedgerScreen
+import com.example.ui.screens.PinLockScreen
 import com.example.ui.screens.PrivacyPolicySheet
 import com.example.ui.screens.ReferralSheet
+import com.example.ui.screens.SetPinDialog
 import com.example.ui.screens.SettingsSheet
 import com.example.ui.screens.SettleContactDialog
+import com.example.ui.screens.StatementSheet
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.theme.HisabKhataTheme
 import com.example.ui.theme.LocalLedgerColors
@@ -226,7 +238,8 @@ private fun MainLedgerApp(
                 FinanceViewModel(
                     repository = FinanceRepository(db),
                     currentUserId = currentUserId,
-                    displayName = userDisplayName
+                    displayName = userDisplayName,
+                    initialScope = premiumPrefs.state.value.accountScope
                 )
             }
         }
@@ -256,6 +269,13 @@ private fun MainLedgerApp(
     var showPrivacyPolicySheet by remember { mutableStateOf(false) }
     var showReferralSheet by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var showSavingsGoalDialog by remember { mutableStateOf(false) }
+    var showStatementSheet by remember { mutableStateOf(false) }
+    var showSetPinDialog by remember { mutableStateOf(false) }
+    var isPinUnlocked by remember(prefsState.pinLockEnabled) {
+        mutableStateOf(!prefsState.pinLockEnabled)
+    }
+    var pendingSavePngBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pendingRestore by remember { mutableStateOf<BackupPayload?>(null) }
     val referralCode = remember(currentUserId) { PremiumPreferences.buildReferralCode(currentUserId) }
 
@@ -279,6 +299,8 @@ private fun MainLedgerApp(
                     autoStartImmediate = true,
                     launcher = updateFlowLauncher
                 )
+            } else if (event == Lifecycle.Event.ON_STOP && premiumPrefs.state.value.pinLockEnabled) {
+                isPinUnlocked = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -341,31 +363,36 @@ private fun MainLedgerApp(
         }
     }
 
-    val exportPngLauncher = rememberLauncherForActivityResult(
+    val savePngLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("image/png")
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val currentModel = latestModel ?: return@rememberLauncherForActivityResult
+        val bmp = pendingSavePngBitmap
+        pendingSavePngBitmap = null
+        if (uri == null || bmp == null) return@rememberLauncherForActivityResult
         scope.launch {
-            runCatching {
-                val png = withContext(Dispatchers.Default) {
-                    StatementImageExporter.buildPng(
-                        transactions = currentModel.allTransactions,
-                        ledgerEntries = currentModel.allLedgerEntries,
-                        currency = currentModel.currency,
-                        language = currentModel.language
-                    )
-                }
-                withContext(Dispatchers.IO) {
-                    val stream = context.contentResolver.openOutputStream(uri)
-                        ?: error("Could not open PNG destination.")
-                    stream.use { it.write(png) }
-                }
-            }.onSuccess {
-                showSettingsSheet = false
-                snackbarHostState.showSnackbar(if (latestStrings == stringsFor(com.example.model.AppLanguage.BN)) "PNG স্টেটমেন্ট সংরক্ষণ হয়েছে" else "PNG statement saved")
+            val result = withContext(Dispatchers.IO) {
+                StatementPngGenerator.writeBitmapToUri(context, bmp, uri)
+            }
+            result.onSuccess {
+                showStatementSheet = false
+                viewModel.notifyPngExported()
             }.onFailure { err ->
                 viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
+            }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            premiumPrefs.setNotifications(true, prefsState.reminderHour)
+            ReminderScheduler.scheduleDaily(context, prefsState.reminderHour)
+        } else {
+            premiumPrefs.setNotifications(false, prefsState.reminderHour)
+            ReminderScheduler.cancelDaily(context)
+            scope.launch {
+                snackbarHostState.showSnackbar(latestStrings.reminderPermissionDenied)
             }
         }
     }
@@ -380,7 +407,7 @@ private fun MainLedgerApp(
             StatusFeedback.SYNC_SUCCESS -> strings.syncSuccess
             StatusFeedback.BACKUP_EXPORTED -> strings.backupExportSuccess
             StatusFeedback.BACKUP_RESTORED -> strings.backupRestoreSuccess
-            StatusFeedback.CSV_EXPORTED -> strings.csvExportSuccess
+            StatusFeedback.PNG_EXPORTED -> strings.pngExportSuccess
         }
         snackbarHostState.showSnackbar(message)
         viewModel.clearFeedback()
@@ -423,6 +450,18 @@ private fun MainLedgerApp(
         updateController.clearFeedback()
     }
 
+    if (prefsState.pinLockEnabled && !isPinUnlocked) {
+        PinLockScreen(
+            strings = strings,
+            onVerifyPin = { candidate -> premiumPrefs.verifyPin(candidate) },
+            onUnlocked = { isPinUnlocked = true },
+            onSignOut = {
+                signOut(credentialManager = credentialManager, scope = scope)
+            }
+        )
+        return
+    }
+
     if (showBudgetDialog && model != null) {
         BudgetLimitDialog(
             currentBudget = prefsState.monthlyBudget,
@@ -436,6 +475,74 @@ private fun MainLedgerApp(
         )
     }
 
+    if (showSavingsGoalDialog && model != null) {
+        SavingsGoalDialog(
+            currentName = prefsState.savingsGoalName,
+            currentTarget = prefsState.savingsGoalTarget,
+            currency = model.currency,
+            strings = strings,
+            onDismiss = { showSavingsGoalDialog = false },
+            onSave = { name, target ->
+                premiumPrefs.setSavingsGoal(name, target)
+                showSavingsGoalDialog = false
+            }
+        )
+    }
+
+    if (showSetPinDialog) {
+        SetPinDialog(
+            strings = strings,
+            onDismiss = { showSetPinDialog = false },
+            onSavePin = { pin ->
+                if (premiumPrefs.enablePin(pin)) {
+                    isPinUnlocked = true
+                    showSetPinDialog = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar(strings.pinEnabledSuccess)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showStatementSheet && model != null) {
+        StatementSheet(
+            transactions = model.scopedTransactions,
+            totalReceivable = model.totalReceivable,
+            totalPayable = model.totalPayable,
+            accountName = userDisplayName,
+            accountEmail = userEmail,
+            scope = model.activeScope,
+            strings = strings,
+            language = model.language,
+            currency = model.currency,
+            onSavePng = { bitmap, prefix ->
+                pendingSavePngBitmap = bitmap
+                val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                savePngLauncher.launch("${prefix}_$dateStamp.png")
+            },
+            onSharePng = { bitmap, prefix ->
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            StatementPngGenerator.saveToCacheAndGetUri(context, bitmap, prefix)
+                        }
+                    }.onSuccess { uri ->
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(intent, strings.shareChooserTitle))
+                    }.onFailure { err ->
+                        viewModel.notifyBackupError(err.localizedMessage ?: strings.backupInvalidError)
+                    }
+                }
+            },
+            onDismiss = { showStatementSheet = false }
+        )
+    }
+
     if (showTransactionSheet && model != null) {
         AddEditTransactionSheet(
             existing = editingTransaction,
@@ -444,6 +551,7 @@ private fun MainLedgerApp(
             currency = model.currency,
             isBusy = isBusy,
             initialType = initialTransactionType,
+            accountScope = model.activeScope,
             onDismiss = {
                 showTransactionSheet = false
                 editingTransaction = null
@@ -521,6 +629,7 @@ private fun MainLedgerApp(
             contact = settlingContact!!,
             strings = strings,
             currency = model.currency,
+            language = model.language,
             onDismiss = { settlingContact = null },
             onConfirmSettle = { amount, note ->
                 val target = settlingContact ?: return@SettleContactDialog
@@ -599,7 +708,13 @@ private fun MainLedgerApp(
             language = model.language,
             currency = model.currency,
             themeMode = prefsState.themeMode,
+            accountScope = model.activeScope,
             monthlyBudget = prefsState.monthlyBudget,
+            savingsGoalName = prefsState.savingsGoalName,
+            savingsGoalTarget = prefsState.savingsGoalTarget,
+            pinLockEnabled = prefsState.pinLockEnabled,
+            notificationsEnabled = prefsState.notificationsEnabled,
+            reminderHour = prefsState.reminderHour,
             strings = strings,
             isBusy = isBusy,
             isSyncing = isSyncing,
@@ -637,14 +752,53 @@ private fun MainLedgerApp(
             onRestoreBackup = {
                 restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
             },
-            onExportPng = {
-                val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                exportPngLauncher.launch("hisabkhata_statement_$dateStamp.png")
+            onOpenStatement = {
+                showSettingsSheet = false
+                showStatementSheet = true
             },
             onSelectThemeMode = { premiumPrefs.setThemeMode(it) },
+            onSelectAccountScope = { newScope ->
+                premiumPrefs.setAccountScope(newScope)
+                viewModel.setAccountScope(newScope)
+            },
             onEditBudget = {
                 showSettingsSheet = false
                 showBudgetDialog = true
+            },
+            onEditSavingsGoal = {
+                showSettingsSheet = false
+                showSavingsGoalDialog = true
+            },
+            onSetupOrChangePin = {
+                showSettingsSheet = false
+                showSetPinDialog = true
+            },
+            onDisablePin = {
+                premiumPrefs.disablePin()
+                isPinUnlocked = true
+                scope.launch {
+                    snackbarHostState.showSnackbar(strings.pinDisabledSuccess)
+                }
+            },
+            onToggleNotifications = { enable ->
+                if (!enable) {
+                    premiumPrefs.setNotifications(false, prefsState.reminderHour)
+                    ReminderScheduler.cancelDaily(context)
+                } else {
+                    val needsRuntime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    if (needsRuntime) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        premiumPrefs.setNotifications(true, prefsState.reminderHour)
+                        ReminderScheduler.scheduleDaily(context, prefsState.reminderHour)
+                    }
+                }
+            },
+            onSelectReminderHour = { hour ->
+                premiumPrefs.setNotifications(true, hour)
+                ReminderScheduler.scheduleDaily(context, hour)
             },
             onToggleLanguage = { viewModel.toggleLanguage(model.language) },
             onSelectCurrency = { viewModel.setCurrency(it) },
@@ -1001,10 +1155,16 @@ private fun MainLedgerApp(
                                         model = state.data,
                                         strings = strings,
                                         monthlyBudget = prefsState.monthlyBudget,
+                                        savingsGoalName = prefsState.savingsGoalName,
+                                        savingsGoalTarget = prefsState.savingsGoalTarget,
                                         privacyMasked = prefsState.privacyMasked,
                                         onTogglePrivacy = { premiumPrefs.togglePrivacyMasked() },
-                                        onShiftMonth = viewModel::shiftDashboardMonth,
-                                        onToggleAllTime = viewModel::toggleDashboardAllTime,
+                                        onShiftPeriod = viewModel::shiftDashboardPeriod,
+                                        onSetPeriodMode = viewModel::setDashboardPeriodMode,
+                                        onSetScope = { newScope ->
+                                            premiumPrefs.setAccountScope(newScope)
+                                            viewModel.setAccountScope(newScope)
+                                        },
                                         onQuickIncome = {
                                             editingTransaction = null
                                             initialTransactionType = TransactionType.INCOME
@@ -1022,7 +1182,9 @@ private fun MainLedgerApp(
                                             prefillLedgerDirection = LedgerDirection.GIVEN
                                             showLedgerSheet = true
                                         },
+                                        onOpenStatement = { showStatementSheet = true },
                                         onEditBudget = { showBudgetDialog = true },
+                                        onEditSavingsGoal = { showSavingsGoalDialog = true },
                                         onEditTransaction = { tx ->
                                             editingTransaction = tx
                                             showTransactionSheet = true
@@ -1144,6 +1306,77 @@ private fun BudgetLimitDialog(
                     onSave(parsed.coerceIn(0.0, 1_000_000_000.0))
                 },
                 modifier = Modifier.testTag("save_budget_button")
+            ) {
+                Text(strings.confirm)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SavingsGoalDialog(
+    currentName: String,
+    currentTarget: Double,
+    currency: AppCurrency,
+    strings: AppStrings,
+    onDismiss: () -> Unit,
+    onSave: (String, Double) -> Unit
+) {
+    var nameText by remember(currentName) { mutableStateOf(currentName) }
+    var targetText by remember(currentTarget) {
+        mutableStateOf(
+            if (currentTarget > 0.0) {
+                if (currentTarget % 1.0 == 0.0) currentTarget.toLong().toString() else currentTarget.toString()
+            } else ""
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.savingsGoalTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = strings.savingsGoalHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = nameText,
+                    onValueChange = { if (it.length <= 60) nameText = it },
+                    label = { Text(strings.savingsGoalNameLabel) },
+                    placeholder = { Text(strings.savingsGoalNamePlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("savings_goal_name_input")
+                )
+                OutlinedTextField(
+                    value = targetText,
+                    onValueChange = { targetText = sanitizeAmountInput(it) },
+                    label = { Text(strings.savingsGoalTargetLabel) },
+                    prefix = { Text("${currency.symbol} ") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("savings_goal_target_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleaned = normalizeDigits(targetText).trim()
+                    val parsed = if (cleaned.isEmpty()) 0.0 else cleaned.toDoubleOrNull() ?: 0.0
+                    onSave(nameText, parsed.coerceIn(0.0, 1_000_000_000.0))
+                },
+                modifier = Modifier.testTag("save_savings_goal_button")
             ) {
                 Text(strings.confirm)
             }

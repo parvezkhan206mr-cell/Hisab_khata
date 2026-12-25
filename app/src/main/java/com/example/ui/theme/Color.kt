@@ -44,6 +44,9 @@ fun categoryColor(category: TransactionCategory): Color = when (category) {
     TransactionCategory.SHOPPING -> Color(0xFFDB2777)
     TransactionCategory.HEALTH -> Color(0xFF0D9488)
     TransactionCategory.SALARY_FREELANCE -> Color(0xFF059669)
+    TransactionCategory.SALES -> Color(0xFF10B981)
+    TransactionCategory.INVENTORY -> Color(0xFFD97706)
+    TransactionCategory.BUSINESS_EXPENSE -> Color(0xFF6366F1)
     TransactionCategory.SAVINGS -> Color(0xFF2563EB)
     TransactionCategory.OTHER -> Color(0xFF64748B)
 }

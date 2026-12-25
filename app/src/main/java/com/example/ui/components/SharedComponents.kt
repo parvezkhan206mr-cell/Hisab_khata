@@ -23,15 +23,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.BusinessCenter
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalHospital
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +82,9 @@ fun categoryIcon(category: TransactionCategory): ImageVector = when (category) {
     TransactionCategory.SHOPPING -> Icons.Outlined.ShoppingBag
     TransactionCategory.HEALTH -> Icons.Outlined.LocalHospital
     TransactionCategory.SALARY_FREELANCE -> Icons.Outlined.WorkOutline
+    TransactionCategory.SALES -> Icons.Outlined.Storefront
+    TransactionCategory.INVENTORY -> Icons.Outlined.Inventory2
+    TransactionCategory.BUSINESS_EXPENSE -> Icons.Outlined.BusinessCenter
     TransactionCategory.SAVINGS -> Icons.Outlined.Savings
     TransactionCategory.OTHER -> Icons.Outlined.Category
 }
@@ -85,7 +92,11 @@ fun categoryIcon(category: TransactionCategory): ImageVector = when (category) {
 fun paymentIcon(method: PaymentMethod): ImageVector = when (method) {
     PaymentMethod.CASH -> Icons.Outlined.Payments
     PaymentMethod.BANK -> Icons.Outlined.AccountBalance
+    PaymentMethod.BKASH -> Icons.Outlined.PhoneAndroid
+    PaymentMethod.NAGAD -> Icons.Outlined.PhoneAndroid
+    PaymentMethod.ROCKET -> Icons.Outlined.PhoneAndroid
     PaymentMethod.MFS -> Icons.Outlined.PhoneAndroid
+    PaymentMethod.OTHER_ACCOUNT -> Icons.Outlined.AccountBalanceWallet
 }
 
 @Composable
@@ -246,7 +257,8 @@ fun TransactionRowCard(
                         currency = currency,
                         masked = masked,
                         showSign = !masked,
-                        isPositive = isIncome
+                        isPositive = isIncome,
+                        language = language
                     ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -270,7 +282,8 @@ fun SpendingDonutChart(
     currency: AppCurrency,
     centerLabel: String,
     modifier: Modifier = Modifier,
-    masked: Boolean = false
+    masked: Boolean = false,
+    language: AppLanguage = AppLanguage.EN
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     var revealed by remember { mutableStateOf(false) }
@@ -337,7 +350,7 @@ fun SpendingDonutChart(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = formatMoneyMaybeMasked(totalExpense, currency, masked),
+                text = formatMoneyMaybeMasked(totalExpense, currency, masked, language = language),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

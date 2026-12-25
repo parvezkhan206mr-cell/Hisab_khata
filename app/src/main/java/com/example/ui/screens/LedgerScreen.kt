@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Handshake
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
@@ -63,7 +64,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.StatementExporter
+import com.example.data.StatementPngGenerator
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatShortDate
@@ -72,11 +75,14 @@ import com.example.model.AppLanguage
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
 import com.example.model.LedgerEntryDoc
+import com.example.model.MoneyMath
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.LedgerFilterOption
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.LocalLedgerColors
-import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LedgerScreen(
@@ -147,7 +153,7 @@ fun LedgerScreen(
                 ) {
                     LedgerStatTile(
                         label = strings.receivableLabel,
-                        amount = formatMoney(model.totalReceivable, model.currency),
+                        amount = formatMoney(model.totalReceivable, model.currency, language = model.language),
                         subtitle = strings.ledgerGivenDesc,
                         tint = extended.income,
                         container = extended.incomeContainer.copy(alpha = 0.55f),
@@ -155,7 +161,7 @@ fun LedgerScreen(
                     )
                     LedgerStatTile(
                         label = strings.payableLabel,
-                        amount = formatMoney(model.totalPayable, model.currency),
+                        amount = formatMoney(model.totalPayable, model.currency, language = model.language),
                         subtitle = strings.ledgerTakenDesc,
                         tint = extended.expense,
                         container = extended.expenseContainer.copy(alpha = 0.55f),
@@ -306,8 +312,8 @@ private fun ContactLedgerCard(
     onSettleClick: () -> Unit
 ) {
     val extended = LocalLedgerColors.current
-    val isSettled = abs(contact.netBalance) <= 0.005
-    val isReceivable = contact.netBalance > 0.005
+    val isSettled = MoneyMath.isZero(contact.netBalance)
+    val isReceivable = MoneyMath.isPositive(contact.netBalance)
     val statusColor = when {
         isSettled -> MaterialTheme.colorScheme.onSurfaceVariant
         isReceivable -> extended.income
@@ -389,7 +395,7 @@ private fun ContactLedgerCard(
                         color = statusColor
                     )
                     Text(
-                        text = if (isSettled) formatMoney(0.0, currency) else formatMoney(abs(contact.netBalance), currency),
+                        text = if (isSettled) formatMoney(0.0, currency, language = language) else formatMoney(MoneyMath.absValue(contact.netBalance), currency, language = language),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = statusColor
@@ -436,12 +442,13 @@ private fun ContactLedgerDetailSheet(
     onDeleteContact: () -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val extended = LocalLedgerColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val isSettled = abs(contact.netBalance) <= 0.005
-    val isReceivable = contact.netBalance > 0.005
+    val isSettled = MoneyMath.isZero(contact.netBalance)
+    val isReceivable = MoneyMath.isPositive(contact.netBalance)
     val netColor = when {
         isSettled -> MaterialTheme.colorScheme.onSurfaceVariant
         isReceivable -> extended.income
@@ -516,6 +523,45 @@ private fun ContactLedgerDetailSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = {
+                            coroutineScope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.Default) {
+                                        val bmp = StatementPngGenerator.renderContactStatement(
+                                            context = context,
+                                            contact = contact,
+                                            accountName = strings.appTitle,
+                                            strings = strings,
+                                            language = language,
+                                            currency = currency
+                                        )
+                                        StatementPngGenerator.saveToCacheAndGetUri(
+                                            context = context,
+                                            bitmap = bmp,
+                                            fileNamePrefix = "HisabKhata_Ledger_${contact.contactName}"
+                                        )
+                                    }
+                                }.onSuccess { uri ->
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "image/png"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(sendIntent, strings.shareChooserTitle)
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("share_contact_png_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Image,
+                            contentDescription = strings.sharePng,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        onClick = {
                             val shareBody = StatementExporter.buildContactShareText(
                                 contact = contact,
                                 strings = strings,
@@ -569,7 +615,7 @@ private fun ContactLedgerDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = formatMoney(contact.totalGiven, currency),
+                            text = formatMoney(contact.totalGiven, currency, language = language),
                             style = MaterialTheme.typography.titleSmall,
                             color = extended.income
                         )
@@ -581,7 +627,7 @@ private fun ContactLedgerDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = formatMoney(contact.totalTaken, currency),
+                            text = formatMoney(contact.totalTaken, currency, language = language),
                             style = MaterialTheme.typography.titleSmall,
                             color = extended.expense
                         )
@@ -597,7 +643,7 @@ private fun ContactLedgerDetailSheet(
                             color = netColor
                         )
                         Text(
-                            text = formatMoney(abs(contact.netBalance), currency),
+                            text = formatMoney(MoneyMath.absValue(contact.netBalance), currency, language = language),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = netColor
@@ -716,7 +762,7 @@ private fun ContactLedgerDetailSheet(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = formatMoney(entry.amount, currency),
+                                    text = formatMoney(entry.amount, currency, language = language),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = entryColor

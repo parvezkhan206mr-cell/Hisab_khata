@@ -326,3 +326,133 @@ test("Ledger entries: Kotlin create, settlement, update, and cross-user isolatio
     bobDb.collection("users").doc(ALICE_UID).collection("ledgerEntries").get()
   );
 });
+
+test("HisabKhata 2.0: new payment methods, business categories, and optional scope validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+
+  // Business transaction with BKASH and SALES succeeds
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("transactions")
+      .doc("tx_biz_1")
+      .set({
+        userId: ALICE_UID,
+        type: "INCOME",
+        amount: 12500.75,
+        category: "SALES",
+        paymentMethod: "BKASH",
+        scope: "BUSINESS",
+        note: "Shop daily sales",
+        dateMillis: Date.now() - 2000,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+
+  // Business expense with NAGAD/ROCKET/OTHER_ACCOUNT succeeds
+  for (const [id, method, cat] of [
+    ["tx_nagad", "NAGAD", "INVENTORY"],
+    ["tx_rocket", "ROCKET", "BUSINESS_EXPENSE"],
+    ["tx_other", "OTHER_ACCOUNT", "OTHER"],
+  ]) {
+    await assertSucceeds(
+      aliceDb
+        .collection("users")
+        .doc(ALICE_UID)
+        .collection("transactions")
+        .doc(id)
+        .set({
+          userId: ALICE_UID,
+          type: "EXPENSE",
+          amount: 500,
+          category: cat,
+          paymentMethod: method,
+          scope: "BUSINESS",
+          note: "Test",
+          dateMillis: Date.now() - 2000,
+          createdAt: created,
+          updatedAt: created,
+        })
+    );
+  }
+
+  // Invalid scope fails
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("transactions")
+      .doc("tx_bad_scope")
+      .set({
+        userId: ALICE_UID,
+        type: "EXPENSE",
+        amount: 200,
+        category: "FOOD",
+        paymentMethod: "CASH",
+        scope: "INVALID",
+        note: "",
+        dateMillis: Date.now() - 2000,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+
+  // Ledger entry create + update with scope: BUSINESS succeeds
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("ledgerEntries")
+      .doc("le_biz_1")
+      .set({
+        userId: ALICE_UID,
+        contactName: "Karim Traders",
+        contactPhone: "01812000000",
+        direction: "GIVEN",
+        settlement: false,
+        amount: 3200,
+        scope: "PERSONAL",
+        note: "Invoice due",
+        dateMillis: Date.now() - 2000,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("ledgerEntries")
+      .doc("le_biz_1")
+      .update({
+        scope: "BUSINESS",
+        updatedAt: new Date(Date.now() - 500),
+      })
+  );
+
+  // Invalid ledger scope fails
+  await assertFails(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("ledgerEntries")
+      .doc("le_biz_bad")
+      .set({
+        userId: ALICE_UID,
+        contactName: "Karim Traders",
+        contactPhone: "",
+        direction: "TAKEN",
+        settlement: false,
+        amount: 100,
+        scope: "ENTERPRISE",
+        note: "",
+        dateMillis: Date.now() - 2000,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+});

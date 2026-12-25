@@ -59,11 +59,13 @@ import com.example.i18n.formatMoney
 import com.example.i18n.formatShortDate
 import com.example.i18n.parseAmountInput
 import com.example.i18n.sanitizeAmountInput
+import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
 import com.example.model.LedgerEntryDoc
+import com.example.model.MoneyMath
 import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
@@ -72,7 +74,6 @@ import com.example.ui.components.categoryIcon
 import com.example.ui.components.paymentIcon
 import com.example.ui.theme.LocalLedgerColors
 import java.util.Calendar
-import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -83,6 +84,7 @@ fun AddEditTransactionSheet(
     currency: AppCurrency,
     isBusy: Boolean,
     initialType: TransactionType = TransactionType.EXPENSE,
+    accountScope: AccountScope = AccountScope.PERSONAL,
     onDismiss: () -> Unit,
     onSave: (
         existingId: String?,
@@ -108,13 +110,9 @@ fun AddEditTransactionSheet(
             } ?: ""
         )
     }
-    var category by remember(existing, initialType) {
+    var category by remember(existing, initialType, accountScope) {
         mutableStateOf(
-            existing?.parsedCategory() ?: if (initialType == TransactionType.INCOME) {
-                TransactionCategory.SALARY_FREELANCE
-            } else {
-                TransactionCategory.FOOD
-            }
+            existing?.parsedCategory() ?: TransactionCategory.forType(initialType, accountScope).first()
         )
     }
     var paymentMethod by remember(existing) {
@@ -215,8 +213,9 @@ fun AddEditTransactionSheet(
                     activeContainer = extended.expenseContainer,
                     onClick = {
                         type = TransactionType.EXPENSE
-                        if (category == TransactionCategory.SALARY_FREELANCE) {
-                            category = TransactionCategory.FOOD
+                        val allowed = TransactionCategory.forType(TransactionType.EXPENSE, accountScope)
+                        if (category !in allowed) {
+                            category = allowed.first()
                         }
                     },
                     modifier = Modifier
@@ -230,8 +229,9 @@ fun AddEditTransactionSheet(
                     activeContainer = extended.incomeContainer,
                     onClick = {
                         type = TransactionType.INCOME
-                        if (category !in TransactionCategory.forType(TransactionType.INCOME)) {
-                            category = TransactionCategory.SALARY_FREELANCE
+                        val allowed = TransactionCategory.forType(TransactionType.INCOME, accountScope)
+                        if (category !in allowed) {
+                            category = allowed.first()
                         }
                     },
                     modifier = Modifier
@@ -282,7 +282,7 @@ fun AddEditTransactionSheet(
                         selected = false,
                         onClick = {
                             val current = parseAmountInput(amountText) ?: 0.0
-                            val updated = (current + step).coerceAtMost(1_000_000_000.0)
+                            val updated = MoneyMath.add(current, step.toDouble()).coerceAtMost(1_000_000_000.0)
                             amountText = if (updated % 1.0 == 0.0) {
                                 updated.toLong().toString()
                             } else {
@@ -303,7 +303,7 @@ fun AddEditTransactionSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                val categories = TransactionCategory.forType(type)
+                val categories = TransactionCategory.forType(type, accountScope)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -725,9 +725,10 @@ fun SettleContactDialog(
     strings: AppStrings,
     currency: AppCurrency,
     onDismiss: () -> Unit,
-    onConfirmSettle: (Double, String) -> Unit
+    onConfirmSettle: (Double, String) -> Unit,
+    language: AppLanguage = AppLanguage.EN
 ) {
-    val maxDue = abs(contact.netBalance)
+    val maxDue = MoneyMath.absValue(contact.netBalance)
     var amountText by remember(contact) {
         mutableStateOf(
             if (maxDue % 1.0 == 0.0) maxDue.toLong().toString() else maxDue.toString()
@@ -742,7 +743,7 @@ fun SettleContactDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "${if (contact.netBalance > 0) strings.youWillGet else strings.youOwe}: ${formatMoney(maxDue, currency)}",
+                    text = "${if (MoneyMath.isPositive(contact.netBalance)) strings.youWillGet else strings.youOwe}: ${formatMoney(maxDue, currency, language = language)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
