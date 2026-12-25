@@ -45,9 +45,7 @@ class PremiumPreferences(context: Context) {
             monthlyBudget = readDouble(KEY_MONTHLY_BUDGET, DEFAULT_MONTHLY_BUDGET),
             privacyMasked = prefs.getBoolean(KEY_PRIVACY_MASKED, false),
             referredByCode = prefs.getString(KEY_REFERRED_BY, "").orEmpty(),
-            pinLockEnabled = prefs.getBoolean(KEY_PIN_ENABLED, false) &&
-                !prefs.getString(KEY_PIN_HASH, "").isNullOrBlank() &&
-                !prefs.getString(KEY_PIN_SALT, "").isNullOrBlank(),
+            pinLockEnabled = prefs.getBoolean(KEY_PIN_ENABLED, false),
             pinHash = prefs.getString(KEY_PIN_HASH, "").orEmpty(),
             pinSalt = prefs.getString(KEY_PIN_SALT, "").orEmpty(),
             notificationsEnabled = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, false),
@@ -94,44 +92,58 @@ class PremiumPreferences(context: Context) {
         _state.update { it.copy(referredByCode = clean) }
     }
 
+    @Synchronized
     fun enablePin(rawPin: String): Boolean {
         if (!SecurityLockManager.isValidPinFormat(rawPin)) return false
-        val salt = SecurityLockManager.generateSaltBase64()
-        val hash = SecurityLockManager.hashPin(rawPin, salt)
-        prefs.edit()
-            .putBoolean(KEY_PIN_ENABLED, true)
-            .putString(KEY_PIN_HASH, hash)
-            .putString(KEY_PIN_SALT, salt)
-            .apply()
-        _state.update {
-            it.copy(
-                pinLockEnabled = true,
-                pinHash = hash,
-                pinSalt = salt
-            )
-        }
-        return true
+        return try {
+            val salt = SecurityLockManager.generateSaltBase64()
+            val hash = PinVerifierProtection.protect(SecurityLockManager.hashPin(rawPin, salt))
+            if (!prefs.edit().putBoolean(KEY_PIN_ENABLED, true)
+                    .putString(KEY_PIN_HASH, hash).putString(KEY_PIN_SALT, salt)
+                    .remove(KEY_PIN_FAILURES).remove(KEY_PIN_RETRY_AT).commit()) return false
+            _state.update { it.copy(pinLockEnabled = true, pinHash = hash, pinSalt = salt) }
+            true
+        } catch (_: Exception) { false }
     }
 
+    @Synchronized
     fun disablePin() {
-        prefs.edit()
-            .putBoolean(KEY_PIN_ENABLED, false)
-            .remove(KEY_PIN_HASH)
-            .remove(KEY_PIN_SALT)
-            .apply()
-        _state.update {
-            it.copy(
-                pinLockEnabled = false,
-                pinHash = "",
-                pinSalt = ""
-            )
+        if (prefs.edit().putBoolean(KEY_PIN_ENABLED, false)
+                .remove(KEY_PIN_HASH).remove(KEY_PIN_SALT)
+                .remove(KEY_PIN_FAILURES).remove(KEY_PIN_RETRY_AT).commit()) {
+            _state.update { it.copy(pinLockEnabled = false, pinHash = "", pinSalt = "") }
         }
     }
 
+    fun pinRetrySeconds(): Long =
+        ((prefs.getLong(KEY_PIN_RETRY_AT, 0L) - System.currentTimeMillis()).coerceIn(0L, 3_600_000L) + 999) / 1000
+
+    @Synchronized
     fun verifyPin(candidatePin: String): Boolean {
         val cur = _state.value
         if (!cur.pinLockEnabled) return true
-        return SecurityLockManager.verifyPin(candidatePin, cur.pinHash, cur.pinSalt)
+        if (pinRetrySeconds() > 0) return false
+        val verified = try {
+            SecurityLockManager.verifyPin(candidatePin, PinVerifierProtection.unwrap(cur.pinHash), cur.pinSalt)
+        } catch (_: Exception) { false }
+        if (verified) {
+            // Upgrade existing legacy PIN without asking the user to choose a new one.
+            if (!cur.pinHash.startsWith("enc:v1:")) return enablePin(candidatePin)
+            return prefs.edit().remove(KEY_PIN_FAILURES).remove(KEY_PIN_RETRY_AT).commit()
+        }
+        val failures = (prefs.getInt(KEY_PIN_FAILURES, 0).coerceIn(0, 100) + 1).coerceAtMost(100)
+        prefs.edit().putInt(KEY_PIN_FAILURES, failures)
+            .putLong(KEY_PIN_RETRY_AT, System.currentTimeMillis() + SecurityLockManager.retryDelayMillis(failures))
+            .commit()
+        return false
+    }
+
+    /** Device-level theme remains; remove preferences belonging to the ended account. */
+    @Synchronized
+    fun clearAccountPreferences() {
+        val theme = _state.value.themeMode
+        check(prefs.edit().clear().putString(KEY_THEME_MODE, theme.name).commit())
+        _state.value = PremiumPrefsState(themeMode = theme)
     }
 
     fun setNotifications(enabled: Boolean, hour: Int = _state.value.reminderHour) {
@@ -179,6 +191,8 @@ class PremiumPreferences(context: Context) {
         private const val KEY_PIN_ENABLED = "pin_lock_enabled"
         private const val KEY_PIN_HASH = "pin_lock_hash"
         private const val KEY_PIN_SALT = "pin_lock_salt"
+        private const val KEY_PIN_FAILURES = "pin_lock_failures"
+        private const val KEY_PIN_RETRY_AT = "pin_lock_retry_at"
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         private const val KEY_REMINDER_HOUR = "reminder_hour"
         private const val KEY_SAVINGS_GOAL_NAME = "savings_goal_name"

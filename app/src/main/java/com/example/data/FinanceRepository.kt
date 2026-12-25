@@ -42,7 +42,7 @@ class FinanceRepository(
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+            ?: throw IllegalStateException("Sign in before accessing Firestore.")
     }
 
     private fun usersDoc(uid: String) = db.collection("users").document(uid)
@@ -554,8 +554,8 @@ class FinanceRepository(
     }
 
     private suspend fun deleteAllUserCollections(uid: String) {
-        val txSnap = transactionsCol(uid).get().await()
-        val leSnap = ledgerCol(uid).get().await()
+        val txSnap = transactionsCol(uid).get(Source.SERVER).await()
+        val leSnap = ledgerCol(uid).get(Source.SERVER).await()
         val refs = txSnap.documents.map { it.reference } + leSnap.documents.map { it.reference }
         refs.chunked(450).forEach { chunk ->
             val batch = db.batch()

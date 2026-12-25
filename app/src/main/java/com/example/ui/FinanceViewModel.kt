@@ -482,8 +482,8 @@ class FinanceViewModel(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing $label", rootError)
-                emit(UiState.Error(rootError.localizedMessage ?: "Failed to load $label"))
+                Log.w(TAG, "Error observing $label: ${firestoreError?.code?.name ?: "UNKNOWN"}")
+                emit(UiState.Error("Failed to load $label. Please retry."))
             }
 
     private fun applyTransactionFilters(
@@ -886,20 +886,6 @@ class FinanceViewModel(
                 }
                 .onFailure { err ->
                     _errorBanner.value = err.localizedMessage ?: "Failed to restore backup"
-                }
-            _isBusy.value = false
-        }
-    }
-
-    fun deleteAccountData(onComplete: () -> Unit) {
-        viewModelScope.launch {
-            _isBusy.value = true
-            repository.deleteAccountDataAndProfile(currentUserId)
-                .onSuccess {
-                    onComplete()
-                }
-                .onFailure { err ->
-                    _errorBanner.value = err.localizedMessage ?: "Failed to delete account data"
                 }
             _isBusy.value = false
         }

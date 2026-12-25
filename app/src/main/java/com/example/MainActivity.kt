@@ -86,7 +86,8 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -104,7 +105,10 @@ import com.example.data.ReminderScheduler
 import com.example.data.StatementPngGenerator
 import com.example.data.UpdateFeedbackEvent
 import com.example.data.authStateFlow
-import com.example.data.signOut
+import com.example.data.awaitPendingWrites
+import com.example.data.clearFirestoreCache
+import com.example.data.clearCredentialState
+import com.example.data.reauthenticateForDeletion
 import com.example.i18n.AppStrings
 import com.example.i18n.normalizeDigits
 import com.example.i18n.sanitizeAmountInput
@@ -140,10 +144,17 @@ import com.example.ui.theme.HisabKhataTheme
 import com.example.ui.theme.LocalLedgerColors
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.tasks.await
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -165,6 +176,7 @@ private enum class AppTab {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         enableEdgeToEdge()
         CoroutineScope(Dispatchers.IO).launch {
             runCatching { MobileAds.initialize(applicationContext) {} }
@@ -192,17 +204,96 @@ fun AppNavigation(
 ) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val manager = remember(context) { CredentialManager.create(context) }
+    var endingSession by remember { mutableStateOf(false) }
+    var sessionMessage by remember { mutableStateOf<String?>(null) }
 
-    if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+    fun endSession(user: FirebaseUser, delete: Boolean, password: String?) {
+        if (endingSession) return
+        endingSession = true
+        sessionMessage = null
+        scope.launch {
+            var destructiveStep = false
+            var cacheTerminated = false
+            try {
+                check(auth.currentUser?.uid == user.uid)
+                if (delete) reauthenticateForDeletion(user, context, manager, password)
+                val db = FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
+                if (!awaitPendingWrites(db)) {
+                    sessionMessage = "Pending changes have not synced. Connect to the internet and try again."
+                    return@launch
+                }
+                withContext(NonCancellable) {
+                    check(auth.currentUser?.uid == user.uid)
+                    if (delete) {
+                        destructiveStep = true
+                        FinanceRepository(db, auth).deleteAccountDataAndProfile(user.uid).getOrThrow()
+                    }
+                    // The authenticated UI has been disposed, preventing new edits during cleanup.
+                    clearFirestoreCache(db)
+                    cacheTerminated = true
+                    if (delete) user.delete().await()
+                    auth.signOut()
+                    withContext(Dispatchers.IO) { premiumPrefs.clearAccountPreferences(); ReminderScheduler.cancelDaily(context) }
+                    clearCredentialState(manager)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                sessionMessage = if (destructiveStep) {
+                    "Account deletion did not finish. Some cloud data may already be removed. Sign in again if needed and retry deletion."
+                } else {
+                    "Could not finish sign-out or identity verification. Check your connection or credentials and try again."
+                }
+                // If the database was already closed, sign out and let a fresh session reopen it.
+                if (cacheTerminated && auth.currentUser?.uid == user.uid) {
+                    withContext(NonCancellable) {
+                        auth.signOut()
+                        withContext(Dispatchers.IO) { premiumPrefs.clearAccountPreferences(); ReminderScheduler.cancelDaily(context) }
+                        clearCredentialState(manager)
+                    }
+                }
+            } finally {
+                endingSession = false
+            }
+        }
+    }
+
+    if (endingSession) {
+        BackHandler {}
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+    } else if (user == null) {
+        AuthScreen(onAuthSuccess = { sessionMessage = null }, initialMessage = sessionMessage)
     } else {
         key(user.uid) {
+            // Dispose the entire per-account ViewModelStore on logout or account switch.
+            val owner = remember {
+                object : ViewModelStoreOwner {
+                    override val viewModelStore = ViewModelStore()
+                }
+            }
+            DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
             MainLedgerApp(
                 currentUserId = user.uid,
                 userDisplayName = user.displayName ?: user.email ?: "User",
-                userEmail = user.email ?: user.displayName ?: user.uid,
-                premiumPrefs = premiumPrefs
+                userEmail = user.email.orEmpty(),
+                premiumPrefs = premiumPrefs,
+                viewModelStoreOwner = owner,
+                user = user,
+                onEndSession = { delete, password -> endSession(user, delete, password) }
             )
+            sessionMessage?.let { message ->
+                AlertDialog(
+                    onDismissRequest = { sessionMessage = null },
+                    title = { Text("Account action incomplete") },
+                    text = { Text(message) },
+                    confirmButton = { TextButton(onClick = { sessionMessage = null }) { Text("OK") } }
+                )
+            }
         }
     }
 }
@@ -213,19 +304,45 @@ private fun MainLedgerApp(
     currentUserId: String,
     userDisplayName: String,
     userEmail: String,
-    premiumPrefs: PremiumPreferences
+    premiumPrefs: PremiumPreferences,
+    viewModelStoreOwner: ViewModelStoreOwner,
+    user: FirebaseUser,
+    onEndSession: (Boolean, String?) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val prefsState by premiumPrefs.state.collectAsStateWithLifecycle()
+    var isPinUnlocked by remember { mutableStateOf(!prefsState.pinLockEnabled) }
+    var lockLanguage by remember { mutableStateOf(com.example.model.AppLanguage.EN) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && premiumPrefs.state.value.pinLockEnabled) {
+                isPinUnlocked = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (prefsState.pinLockEnabled && !isPinUnlocked) {
+        PinLockScreen(
+            strings = stringsFor(lockLanguage),
+            onVerifyPin = { candidate -> withContext(Dispatchers.Default) { premiumPrefs.verifyPin(candidate) } },
+            retrySeconds = premiumPrefs::pinRetrySeconds,
+            onUnlocked = { isPinUnlocked = true },
+            onSignOut = { onEndSession(false, null) }
+        )
+        return
+    }
 
     val viewModel: FinanceViewModel = viewModel(
         key = currentUserId,
+        viewModelStoreOwner = viewModelStoreOwner,
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
-                    "APPLICATION_KEY missing from CreationExtras"
-                }
+                val app = context.applicationContext
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 try {
@@ -246,7 +363,6 @@ private fun MainLedgerApp(
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val prefsState by premiumPrefs.state.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val lastSyncedMillis by viewModel.lastSyncedMillis.collectAsStateWithLifecycle()
@@ -272,15 +388,12 @@ private fun MainLedgerApp(
     var showSavingsGoalDialog by remember { mutableStateOf(false) }
     var showStatementSheet by remember { mutableStateOf(false) }
     var showSetPinDialog by remember { mutableStateOf(false) }
-    var isPinUnlocked by remember(prefsState.pinLockEnabled) {
-        mutableStateOf(!prefsState.pinLockEnabled)
-    }
+    var showDeleteReauth by remember { mutableStateOf(false) }
     var pendingSavePngBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pendingRestore by remember { mutableStateOf<BackupPayload?>(null) }
     val referralCode = remember(currentUserId) { PremiumPreferences.buildReferralCode(currentUserId) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val lifecycleOwner = LocalLifecycleOwner.current
     val updateController = remember(context) { InAppUpdateController(context) }
     val updateState by updateController.state.collectAsStateWithLifecycle()
 
@@ -299,8 +412,6 @@ private fun MainLedgerApp(
                     autoStartImmediate = true,
                     launcher = updateFlowLauncher
                 )
-            } else if (event == Lifecycle.Event.ON_STOP && premiumPrefs.state.value.pinLockEnabled) {
-                isPinUnlocked = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -316,6 +427,7 @@ private fun MainLedgerApp(
 
     val model = (uiState as? UiState.Success<FinanceDashboardUiModel>)?.data
     val language = model?.language ?: com.example.model.AppLanguage.EN
+    LaunchedEffect(language) { lockLanguage = language }
     val strings = stringsFor(language)
     val latestModel by rememberUpdatedState(model)
     val latestStrings by rememberUpdatedState(strings)
@@ -450,16 +562,45 @@ private fun MainLedgerApp(
         updateController.clearFeedback()
     }
 
-    if (prefsState.pinLockEnabled && !isPinUnlocked) {
-        PinLockScreen(
-            strings = strings,
-            onVerifyPin = { candidate -> premiumPrefs.verifyPin(candidate) },
-            onUnlocked = { isPinUnlocked = true },
-            onSignOut = {
-                signOut(credentialManager = credentialManager, scope = scope)
-            }
+    if (showDeleteReauth) {
+        val providers = user.providerData.map { it.providerId }
+        val hasPassword = "password" in providers
+        val hasGoogle = "google.com" in providers
+        var password by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showDeleteReauth = false },
+            title = { Text("Verify your identity") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Confirm your identity before permanently deleting your account and cloud records.")
+                    if (hasPassword) {
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("Current password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            singleLine = true
+                        )
+                    }
+                    if (hasGoogle) {
+                        OutlinedButton(onClick = { showDeleteReauth = false; onEndSession(true, null) }) {
+                            Text("Verify with Google and delete")
+                        }
+                    }
+                    if (!hasPassword && !hasGoogle) Text("This provider is not supported for in-app account deletion. Contact support.")
+                }
+            },
+            confirmButton = {
+                if (hasPassword) Button(enabled = password.isNotEmpty(), onClick = {
+                    val candidate = password
+                    password = ""
+                    showDeleteReauth = false
+                    onEndSession(true, candidate)
+                }) { Text("Verify and delete") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteReauth = false }) { Text(strings.cancel) } }
         )
-        return
     }
 
     if (showBudgetDialog && model != null) {
@@ -494,13 +635,13 @@ private fun MainLedgerApp(
             strings = strings,
             onDismiss = { showSetPinDialog = false },
             onSavePin = { pin ->
-                if (premiumPrefs.enablePin(pin)) {
+                val saved = withContext(Dispatchers.Default) { premiumPrefs.enablePin(pin) }
+                if (saved) {
                     isPinUnlocked = true
                     showSetPinDialog = false
-                    scope.launch {
-                        snackbarHostState.showSnackbar(strings.pinEnabledSuccess)
-                    }
+                    scope.launch { snackbarHostState.showSnackbar(strings.pinEnabledSuccess) }
                 }
+                saved
             }
         )
     }
@@ -806,14 +947,12 @@ private fun MainLedgerApp(
                 viewModel.clearAllData { showSettingsSheet = false }
             },
             onDeleteAccountData = {
-                viewModel.deleteAccountData {
-                    showSettingsSheet = false
-                    signOut(credentialManager = credentialManager, scope = scope)
-                }
+                showSettingsSheet = false
+                showDeleteReauth = true
             },
             onSignOut = {
                 showSettingsSheet = false
-                signOut(credentialManager = credentialManager, scope = scope)
+                onEndSession(false, null)
             }
         )
     }
@@ -1094,10 +1233,7 @@ private fun MainLedgerApp(
                                             }
                                             OutlinedButton(
                                                 onClick = {
-                                                    signOut(
-                                                        credentialManager = credentialManager,
-                                                        scope = scope
-                                                    )
+                                                    onEndSession(false, null)
                                                 },
                                                 modifier = Modifier.testTag("loading_sign_out_button")
                                             ) {
@@ -1136,10 +1272,7 @@ private fun MainLedgerApp(
                                         }
                                         OutlinedButton(
                                             onClick = {
-                                                signOut(
-                                                    credentialManager = credentialManager,
-                                                    scope = scope
-                                                )
+                                                onEndSession(false, null)
                                             },
                                             modifier = Modifier.testTag("error_sign_out_button")
                                         ) {

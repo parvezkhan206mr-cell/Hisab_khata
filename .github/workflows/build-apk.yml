@@ -37,6 +37,19 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
+      - name: Restore Firebase Android configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ ! -s app/google-services.json ]; then
+            echo "::error::Configure the GOOGLE_SERVICES_JSON GitHub secret with the Firebase Android configuration."
+            exit 1
+          fi
+          python3 -c 'import json; data=json.load(open("app/google-services.json")); assert any(c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.hisabkhata.mrxqkp" for c in data["client"]), "Wrong Firebase Android package"'
+
       - name: Restore or generate debug keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
