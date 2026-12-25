@@ -4,272 +4,275 @@ import com.example.model.AppLanguage
 import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
 
-data class AppStrings(
-    val appTitle: String,
-    val appSubtitle: String,
-    val signInTitle: String,
-    val signInSubtitle: String,
-    val signInWithGoogle: String,
-    val featureTrackingTitle: String,
-    val featureTrackingDesc: String,
-    val featureLedgerTitle: String,
-    val featureLedgerDesc: String,
-    val featureBilingualTitle: String,
-    val featureBilingualDesc: String,
-    val tabDashboard: String,
-    val tabTransactions: String,
-    val tabLedger: String,
-    val addEntry: String,
-    val addDue: String,
-    val netBalance: String,
-    val totalIncome: String,
-    val totalExpense: String,
-    val incomeShort: String,
-    val expenseShort: String,
-    val allTime: String,
-    val monthly: String,
-    val spendingByCategory: String,
-    val noSpendingData: String,
-    val recentTransactions: String,
-    val seeAll: String,
-    val noTransactionsYet: String,
-    val noTransactionsHint: String,
-    val personalLedgerSummary: String,
-    val receivableLabel: String,
-    val payableLabel: String,
-    val netDueLabel: String,
-    val youWillGet: String,
-    val youOwe: String,
-    val settled: String,
-    val settleUp: String,
-    val searchTransactionsPlaceholder: String,
-    val searchContactsPlaceholder: String,
-    val all: String,
-    val typeLabel: String,
-    val categoryLabel: String,
-    val paymentMethodLabel: String,
-    val dateRangeLabel: String,
-    val thisMonth: String,
-    val lastMonth: String,
-    val last7Days: String,
-    val customRange: String,
-    val clearFilters: String,
-    val entriesCountSuffix: String,
-    val newEntryTitle: String,
-    val editEntryTitle: String,
-    val amountLabel: String,
-    val amountPlaceholder: String,
-    val invalidAmountError: String,
-    val dateLabel: String,
-    val today: String,
-    val yesterday: String,
-    val pickDate: String,
-    val noteLabel: String,
-    val notePlaceholder: String,
-    val saveEntry: String,
-    val updateEntry: String,
-    val deleteEntry: String,
-    val deleteConfirmTitle: String,
-    val deleteConfirmMessage: String,
-    val cancel: String,
-    val delete: String,
-    val confirm: String,
-    val ledgerGivenLabel: String,
-    val ledgerTakenLabel: String,
-    val ledgerGivenDesc: String,
-    val ledgerTakenDesc: String,
-    val newLedgerEntryTitle: String,
-    val editLedgerEntryTitle: String,
-    val contactNameLabel: String,
-    val contactNamePlaceholder: String,
-    val contactPhoneLabel: String,
-    val contactPhonePlaceholder: String,
-    val contactNameRequired: String,
-    val settlementBadge: String,
-    val markSettlement: String,
-    val noContactsYet: String,
-    val noContactsHint: String,
-    val ledgerReceivableFilter: String,
-    val ledgerPayableFilter: String,
-    val ledgerSettledFilter: String,
-    val deleteContactTitle: String,
-    val deleteContactMessage: String,
-    val settingsTitle: String,
-    val languageLabel: String,
-    val currencyLabel: String,
-    val dataManagementSection: String,
-    val clearAllData: String,
-    val clearAllConfirmTitle: String,
-    val clearAllConfirmMessage: String,
-    val signOut: String,
-    val signedInAs: String,
-    val dataClearedSuccess: String,
-    val entrySavedSuccess: String,
-    val entryDeletedSuccess: String,
-    val settlementSavedSuccess: String,
-    val retry: String,
-    val loadingData: String,
-    val errorLoadingTitle: String,
-    val startDate: String,
-    val endDate: String,
-    val selectCustomDates: String,
-    val apply: String,
-    val totalGiven: String,
-    val totalTaken: String,
-    val tapToEditHint: String,
-    val accountSyncSection: String,
-    val cloudSyncActive: String,
-    val offlineCacheReady: String,
-    val syncNow: String,
-    val syncing: String,
-    val lastSyncedLabel: String,
-    val notSyncedYet: String,
-    val syncSuccess: String,
-    val backupSection: String,
-    val exportBackup: String,
-    val exportBackupDesc: String,
-    val restoreBackup: String,
-    val restoreBackupDesc: String,
-    val backupExportSuccess: String,
-    val backupRestoreSuccess: String,
-    val backupInvalidError: String,
-    val restoreConfirmTitle: String,
-    val restoreConfirmSummary: String,
-    val restoreMergeOption: String,
-    val restoreReplaceOption: String,
-    val securitySection: String,
-    val securityNotice: String,
-    val privacySummaryTitle: String,
-    val privacySummaryBody: String,
-    val viewPrivacySummary: String,
-    val deleteAccountData: String,
-    val deleteAccountConfirmTitle: String,
-    val deleteAccountConfirmMessage: String,
-    val appVersionLabel: String,
-    val ledgerEntriesCountSuffix: String,
-    val transactionsCountSuffix: String,
-    val savingsRateLabel: String,
-    val deficitLabel: String,
-    val hideBalance: String,
-    val showBalance: String,
-    val quickIncome: String,
-    val quickExpense: String,
-    val quickDue: String,
-    val quickReport: String,
-    val monthlyBudgetTitle: String,
-    val setBudget: String,
-    val editBudget: String,
-    val budgetRemaining: String,
-    val budgetOverBy: String,
-    val budgetSafeDaily: String,
-    val budgetStatusOnTrack: String,
-    val budgetStatusWarning: String,
-    val budgetStatusExceeded: String,
-    val budgetNotSetHint: String,
-    val budgetDialogTitle: String,
-    val budgetDialogDesc: String,
-    val cashflowTrendTitle: String,
-    val sixMonthOverview: String,
-    val walletBalancesTitle: String,
-    val insightsTitle: String,
-    val dailyAvgSpend: String,
-    val vsLastMonth: String,
-    val firstMonthData: String,
-    val statementSheetTitle: String,
-    val statementPngOnlyBadge: String,
-    val statementDaily: String,
-    val statementWeekly: String,
-    val statementMonthly: String,
-    val statementDailyTitle: String,
-    val statementWeeklyTitle: String,
-    val statementMonthlyTitle: String,
-    val statementCustomTitle: String,
-    val statementGenerating: String,
-    val savePng: String,
-    val sharePng: String,
-    val pngExportSuccess: String,
-    val yearly: String,
-    val todaySummaryTitle: String,
-    val todayEntriesSuffix: String,
-    val accountModeLabel: String,
-    val scopePersonal: String,
-    val scopeBusiness: String,
-    val savingsGoalTitle: String,
-    val setSavingsGoal: String,
-    val editSavingsGoal: String,
-    val savingsGoalHint: String,
-    val savingsGoalNameLabel: String,
-    val savingsGoalNamePlaceholder: String,
-    val savingsGoalTargetLabel: String,
-    val savingsGoalReached: String,
-    val pinLockTitle: String,
-    val pinLockDesc: String,
-    val pinLockEnabledLabel: String,
-    val pinEnterPrompt: String,
-    val pinIncorrectError: String,
-    val setPinTitle: String,
-    val setPinDesc: String,
-    val newPinLabel: String,
-    val confirmPinLabel: String,
-    val pinFormatError: String,
-    val pinMismatchError: String,
-    val pinEnabledSuccess: String,
-    val pinDisabledSuccess: String,
-    val enablePinButton: String,
-    val disablePinButton: String,
-    val changePinButton: String,
-    val dailyReminderTitle: String,
-    val dailyReminderDesc: String,
-    val reminderTimeLabel: String,
-    val reminderPermissionDenied: String,
-    val sharePngStatement: String,
-    val shareReminder: String,
-    val shareChooserTitle: String,
-    val appearanceLabel: String,
-    val themeSystem: String,
-    val themeLight: String,
-    val themeDark: String,
-    val quickAmountsLabel: String,
-    val daysLeftSuffix: String,
-    val privacyPolicyTitle: String,
-    val privacyPolicyLink: String,
-    val privacyLastUpdated: String,
-    val copyPolicyText: String,
-    val sharePolicyText: String,
-    val policyCopied: String,
-    val referralTitle: String,
-    val referralSubtitle: String,
-    val referralMenuLabel: String,
-    val referralMenuDesc: String,
-    val yourReferralCode: String,
-    val copyCode: String,
-    val codeCopied: String,
-    val shareInvite: String,
-    val inviteChooserTitle: String,
-    val applyFriendCodeTitle: String,
-    val friendCodePlaceholder: String,
-    val applyCodeButton: String,
-    val referredByLabel: String,
-    val referralCodeInvalid: String,
-    val referralOwnCodeError: String,
-    val referralAppliedSuccess: String,
-    val howItWorksTitle: String,
-    val howItWorksStep1: String,
-    val howItWorksStep2: String,
-    val howItWorksStep3: String,
-    val appUpdatesSection: String,
-    val checkForUpdates: String,
-    val checkingForUpdates: String,
-    val updateNow: String,
-    val upToDateMessage: String,
-    val updateAvailableMessage: String,
-    val updateDownloadingMessage: String,
-    val updateReadyToInstallMessage: String,
-    val restartToInstall: String,
-    val updatePlayUnavailableMessage: String,
-    val updateCancelledMessage: String,
-    val updateFailedMessage: String
-) {
+// Keep translations out of constructor arguments: a DEX invoke-range has
+// an 8-bit argument count, and this catalog already exceeds 255 entries.
+sealed class AppStrings {
+    abstract val appTitle: String
+    abstract val appSubtitle: String
+    abstract val signInTitle: String
+    abstract val signInSubtitle: String
+    abstract val signInWithGoogle: String
+    abstract val featureTrackingTitle: String
+    abstract val featureTrackingDesc: String
+    abstract val featureLedgerTitle: String
+    abstract val featureLedgerDesc: String
+    abstract val featureBilingualTitle: String
+    abstract val featureBilingualDesc: String
+    abstract val tabDashboard: String
+    abstract val tabTransactions: String
+    abstract val tabLedger: String
+    abstract val addEntry: String
+    abstract val addDue: String
+    abstract val netBalance: String
+    abstract val totalIncome: String
+    abstract val totalExpense: String
+    abstract val incomeShort: String
+    abstract val expenseShort: String
+    abstract val allTime: String
+    abstract val monthly: String
+    abstract val spendingByCategory: String
+    abstract val noSpendingData: String
+    abstract val recentTransactions: String
+    abstract val seeAll: String
+    abstract val noTransactionsYet: String
+    abstract val noTransactionsHint: String
+    abstract val personalLedgerSummary: String
+    abstract val receivableLabel: String
+    abstract val payableLabel: String
+    abstract val netDueLabel: String
+    abstract val youWillGet: String
+    abstract val youOwe: String
+    abstract val settled: String
+    abstract val settleUp: String
+    abstract val searchTransactionsPlaceholder: String
+    abstract val searchContactsPlaceholder: String
+    abstract val all: String
+    abstract val typeLabel: String
+    abstract val categoryLabel: String
+    abstract val paymentMethodLabel: String
+    abstract val dateRangeLabel: String
+    abstract val thisMonth: String
+    abstract val lastMonth: String
+    abstract val last7Days: String
+    abstract val customRange: String
+    abstract val clearFilters: String
+    abstract val entriesCountSuffix: String
+    abstract val newEntryTitle: String
+    abstract val editEntryTitle: String
+    abstract val amountLabel: String
+    abstract val amountPlaceholder: String
+    abstract val invalidAmountError: String
+    abstract val dateLabel: String
+    abstract val today: String
+    abstract val yesterday: String
+    abstract val pickDate: String
+    abstract val noteLabel: String
+    abstract val notePlaceholder: String
+    abstract val saveEntry: String
+    abstract val updateEntry: String
+    abstract val deleteEntry: String
+    abstract val deleteConfirmTitle: String
+    abstract val deleteConfirmMessage: String
+    abstract val cancel: String
+    abstract val delete: String
+    abstract val confirm: String
+    abstract val ledgerGivenLabel: String
+    abstract val ledgerTakenLabel: String
+    abstract val ledgerGivenDesc: String
+    abstract val ledgerTakenDesc: String
+    abstract val newLedgerEntryTitle: String
+    abstract val editLedgerEntryTitle: String
+    abstract val contactNameLabel: String
+    abstract val contactNamePlaceholder: String
+    abstract val contactPhoneLabel: String
+    abstract val contactPhonePlaceholder: String
+    abstract val contactNameRequired: String
+    abstract val settlementBadge: String
+    abstract val markSettlement: String
+    abstract val noContactsYet: String
+    abstract val noContactsHint: String
+    abstract val ledgerReceivableFilter: String
+    abstract val ledgerPayableFilter: String
+    abstract val ledgerSettledFilter: String
+    abstract val deleteContactTitle: String
+    abstract val deleteContactMessage: String
+    abstract val settingsTitle: String
+    abstract val languageLabel: String
+    abstract val currencyLabel: String
+    abstract val dataManagementSection: String
+    abstract val clearAllData: String
+    abstract val clearAllConfirmTitle: String
+    abstract val clearAllConfirmMessage: String
+    abstract val signOut: String
+    abstract val signedInAs: String
+    abstract val dataClearedSuccess: String
+    abstract val entrySavedSuccess: String
+    abstract val entryDeletedSuccess: String
+    abstract val settlementSavedSuccess: String
+    abstract val retry: String
+    abstract val loadingData: String
+    abstract val errorLoadingTitle: String
+    abstract val startDate: String
+    abstract val endDate: String
+    abstract val selectCustomDates: String
+    abstract val apply: String
+    abstract val totalGiven: String
+    abstract val totalTaken: String
+    abstract val tapToEditHint: String
+    abstract val accountSyncSection: String
+    abstract val cloudSyncActive: String
+    abstract val offlineCacheReady: String
+    abstract val syncNow: String
+    abstract val syncing: String
+    abstract val lastSyncedLabel: String
+    abstract val notSyncedYet: String
+    abstract val syncSuccess: String
+    abstract val backupSection: String
+    abstract val exportBackup: String
+    abstract val exportBackupDesc: String
+    abstract val restoreBackup: String
+    abstract val restoreBackupDesc: String
+    abstract val backupExportSuccess: String
+    abstract val backupRestoreSuccess: String
+    abstract val backupInvalidError: String
+    abstract val restoreConfirmTitle: String
+    abstract val restoreConfirmSummary: String
+    abstract val restoreMergeOption: String
+    abstract val restoreReplaceOption: String
+    abstract val securitySection: String
+    abstract val securityNotice: String
+    abstract val privacySummaryTitle: String
+    abstract val privacySummaryBody: String
+    abstract val viewPrivacySummary: String
+    abstract val deleteAccountData: String
+    abstract val deleteAccountConfirmTitle: String
+    abstract val deleteAccountConfirmMessage: String
+    abstract val appVersionLabel: String
+    abstract val ledgerEntriesCountSuffix: String
+    abstract val transactionsCountSuffix: String
+    abstract val savingsRateLabel: String
+    abstract val deficitLabel: String
+    abstract val hideBalance: String
+    abstract val showBalance: String
+    abstract val quickIncome: String
+    abstract val quickExpense: String
+    abstract val quickDue: String
+    abstract val quickReport: String
+    abstract val monthlyBudgetTitle: String
+    abstract val setBudget: String
+    abstract val editBudget: String
+    abstract val budgetRemaining: String
+    abstract val budgetOverBy: String
+    abstract val budgetSafeDaily: String
+    abstract val budgetStatusOnTrack: String
+    abstract val budgetStatusWarning: String
+    abstract val budgetStatusExceeded: String
+    abstract val budgetNotSetHint: String
+    abstract val budgetDialogTitle: String
+    abstract val budgetDialogDesc: String
+    abstract val cashflowTrendTitle: String
+    abstract val sixMonthOverview: String
+    abstract val walletBalancesTitle: String
+    abstract val insightsTitle: String
+    abstract val dailyAvgSpend: String
+    abstract val vsLastMonth: String
+    abstract val firstMonthData: String
+    abstract val statementSheetTitle: String
+    abstract val statementPngOnlyBadge: String
+    abstract val statementDaily: String
+    abstract val statementWeekly: String
+    abstract val statementMonthly: String
+    abstract val statementDailyTitle: String
+    abstract val statementWeeklyTitle: String
+    abstract val statementMonthlyTitle: String
+    abstract val statementCustomTitle: String
+    abstract val statementGenerating: String
+    abstract val savePng: String
+    abstract val sharePng: String
+    abstract val pngExportSuccess: String
+    abstract val yearly: String
+    abstract val todaySummaryTitle: String
+    abstract val todayEntriesSuffix: String
+    abstract val accountModeLabel: String
+    abstract val scopePersonal: String
+    abstract val scopeBusiness: String
+    abstract val savingsGoalTitle: String
+    abstract val setSavingsGoal: String
+    abstract val editSavingsGoal: String
+    abstract val savingsGoalHint: String
+    abstract val savingsGoalNameLabel: String
+    abstract val savingsGoalNamePlaceholder: String
+    abstract val savingsGoalTargetLabel: String
+    abstract val savingsGoalReached: String
+    abstract val pinLockTitle: String
+    abstract val pinLockDesc: String
+    abstract val pinLockEnabledLabel: String
+    abstract val pinEnterPrompt: String
+    abstract val pinIncorrectError: String
+    abstract val setPinTitle: String
+    abstract val setPinDesc: String
+    abstract val newPinLabel: String
+    abstract val confirmPinLabel: String
+    abstract val pinFormatError: String
+    abstract val pinMismatchError: String
+    abstract val pinEnabledSuccess: String
+    abstract val pinDisabledSuccess: String
+    abstract val enablePinButton: String
+    abstract val disablePinButton: String
+    abstract val changePinButton: String
+    abstract val dailyReminderTitle: String
+    abstract val dailyReminderDesc: String
+    abstract val reminderTimeLabel: String
+    abstract val reminderPermissionDenied: String
+    abstract val sharePngStatement: String
+    abstract val shareReminder: String
+    abstract val shareChooserTitle: String
+    abstract val appearanceLabel: String
+    abstract val themeSystem: String
+    abstract val themeLight: String
+    abstract val themeDark: String
+    abstract val quickAmountsLabel: String
+    abstract val daysLeftSuffix: String
+    abstract val privacyPolicyTitle: String
+    abstract val privacyPolicyLink: String
+    abstract val privacyLastUpdated: String
+    abstract val copyPolicyText: String
+    abstract val sharePolicyText: String
+    abstract val policyCopied: String
+    abstract val referralTitle: String
+    abstract val referralSubtitle: String
+    abstract val referralMenuLabel: String
+    abstract val referralMenuDesc: String
+    abstract val yourReferralCode: String
+    abstract val copyCode: String
+    abstract val codeCopied: String
+    abstract val shareInvite: String
+    abstract val inviteChooserTitle: String
+    abstract val applyFriendCodeTitle: String
+    abstract val friendCodePlaceholder: String
+    abstract val applyCodeButton: String
+    abstract val referredByLabel: String
+    abstract val referralCodeInvalid: String
+    abstract val referralOwnCodeError: String
+    abstract val referralAppliedSuccess: String
+    abstract val howItWorksTitle: String
+    abstract val howItWorksStep1: String
+    abstract val howItWorksStep2: String
+    abstract val howItWorksStep3: String
+    abstract val appUpdatesSection: String
+    abstract val checkForUpdates: String
+    abstract val checkingForUpdates: String
+    abstract val updateNow: String
+    abstract val upToDateMessage: String
+    abstract val updateAvailableMessage: String
+    abstract val updateDownloadingMessage: String
+    abstract val updateInstallingMessage: String
+    abstract val updateReadyToInstallMessage: String
+    abstract val installUpdate: String
+    abstract val updatePermissionMessage: String
+    abstract val updateCancelledMessage: String
+    abstract val updateFailedMessage: String
+
     fun categoryLabel(category: TransactionCategory): String =
         if (this === BnStrings) category.labelBn else category.labelEn
 
@@ -277,539 +280,541 @@ data class AppStrings(
         if (this === BnStrings) method.labelBn else method.labelEn
 }
 
-val EnStrings = AppStrings(
-    appTitle = "HisabKhata",
-    appSubtitle = "Personal Accounting & Ledger",
-    signInTitle = "Simple, clear personal accounting",
-    signInSubtitle = "Track daily income, expenses, and personal loans/dues in seconds — synced securely to your account.",
-    signInWithGoogle = "Sign in with Google",
-    featureTrackingTitle = "Instant Income & Expense",
-    featureTrackingDesc = "Record daily cash, bank, and mobile wallet entries with category breakdowns.",
-    featureLedgerTitle = "Personal Loans & Due Ledger",
-    featureLedgerDesc = "Track money given (পাওনা) and taken (দেনা) per person with one-tap settlement.",
-    featureBilingualTitle = "English & বাংলা Ready",
-    featureBilingualDesc = "Switch seamlessly between English and Bangla anytime with flexible currency.",
-    tabDashboard = "Dashboard",
-    tabTransactions = "Transactions",
-    tabLedger = "Ledger",
-    addEntry = "Add Entry",
-    addDue = "Add Due",
-    netBalance = "Net Balance",
-    totalIncome = "Total Income",
-    totalExpense = "Total Expense",
-    incomeShort = "Income",
-    expenseShort = "Expense",
-    allTime = "All Time",
-    monthly = "Monthly",
-    spendingByCategory = "Spending by Category",
-    noSpendingData = "No expenses recorded for this period yet.",
-    recentTransactions = "Recent Transactions",
-    seeAll = "See All",
-    noTransactionsYet = "No transactions yet",
-    noTransactionsHint = "Tap + Add Entry to record your first income or expense in under 10 seconds.",
-    personalLedgerSummary = "Loans & Due Overview",
-    receivableLabel = "Receivable",
-    payableLabel = "Payable",
-    netDueLabel = "Net Due",
-    youWillGet = "You'll get",
-    youOwe = "You owe",
-    settled = "Settled",
-    settleUp = "Settle Up",
-    searchTransactionsPlaceholder = "Search note, category, or wallet...",
-    searchContactsPlaceholder = "Search person or phone...",
-    all = "All",
-    typeLabel = "Type",
-    categoryLabel = "Category",
-    paymentMethodLabel = "Payment Method",
-    dateRangeLabel = "Date Range",
-    thisMonth = "This Month",
-    lastMonth = "Last Month",
-    last7Days = "Last 7 Days",
-    customRange = "Custom",
-    clearFilters = "Reset",
-    entriesCountSuffix = "entries",
-    newEntryTitle = "New Entry",
-    editEntryTitle = "Edit Entry",
-    amountLabel = "Amount",
-    amountPlaceholder = "0",
-    invalidAmountError = "Enter a valid amount greater than 0",
-    dateLabel = "Date",
-    today = "Today",
-    yesterday = "Yesterday",
-    pickDate = "Pick Date",
-    noteLabel = "Note (Optional)",
-    notePlaceholder = "e.g., Groceries, Rickshaw, Salary...",
-    saveEntry = "Save Entry",
-    updateEntry = "Update Entry",
-    deleteEntry = "Delete",
-    deleteConfirmTitle = "Delete this entry?",
-    deleteConfirmMessage = "This entry will be permanently removed from your records.",
-    cancel = "Cancel",
-    delete = "Delete",
-    confirm = "Confirm",
-    ledgerGivenLabel = "Given (Receivable)",
-    ledgerTakenLabel = "Taken (Payable)",
-    ledgerGivenDesc = "They owe you",
-    ledgerTakenDesc = "You owe them",
-    newLedgerEntryTitle = "New Ledger Entry",
-    editLedgerEntryTitle = "Edit Ledger Entry",
-    contactNameLabel = "Person Name",
-    contactNamePlaceholder = "e.g., Rahim Bhai, Nusrat Apa",
-    contactPhoneLabel = "Phone / Tag (Optional)",
-    contactPhonePlaceholder = "e.g., 017XXXXXXXX",
-    contactNameRequired = "Please enter a person's name",
-    settlementBadge = "Settlement",
-    markSettlement = "Settlement payment",
-    noContactsYet = "No due entries yet",
-    noContactsHint = "Keep track of money given to or borrowed from friends and family.",
-    ledgerReceivableFilter = "Receivable",
-    ledgerPayableFilter = "Payable",
-    ledgerSettledFilter = "Settled",
-    deleteContactTitle = "Delete contact ledger?",
-    deleteContactMessage = "All ledger entries for this person will be permanently deleted.",
-    settingsTitle = "Preferences & Data",
-    languageLabel = "Language / ভাষা",
-    currencyLabel = "Currency",
-    dataManagementSection = "Data Management",
-    clearAllData = "Clear All Data",
-    clearAllConfirmTitle = "Clear all records?",
-    clearAllConfirmMessage = "All transactions and due ledger entries will be deleted so you can start completely fresh.",
-    signOut = "Sign Out",
-    signedInAs = "Signed in as",
-    dataClearedSuccess = "All records cleared",
-    entrySavedSuccess = "Entry saved",
-    entryDeletedSuccess = "Entry deleted",
-    settlementSavedSuccess = "Settlement recorded",
-    retry = "Retry",
-    loadingData = "Loading your ledger...",
-    errorLoadingTitle = "Could not load data",
-    startDate = "Start Date",
-    endDate = "End Date",
-    selectCustomDates = "Select Date Range",
-    apply = "Apply",
-    totalGiven = "Total Given",
-    totalTaken = "Total Taken",
-    tapToEditHint = "Tap any entry to edit or delete",
-    accountSyncSection = "User Account & Cloud Sync",
-    cloudSyncActive = "Cloud Sync Active",
-    offlineCacheReady = "Offline cache enabled",
-    syncNow = "Sync Now",
-    syncing = "Syncing...",
-    lastSyncedLabel = "Last synced",
-    notSyncedYet = "Ready to sync",
-    syncSuccess = "Cloud data is up to date",
-    backupSection = "Data Backup & Restore",
-    exportBackup = "Export Backup (JSON)",
-    exportBackupDesc = "Save all transactions & ledger records to a file",
-    restoreBackup = "Restore from Backup",
-    restoreBackupDesc = "Import a saved HisabKhata JSON backup",
-    backupExportSuccess = "Backup saved successfully",
-    backupRestoreSuccess = "Backup restored successfully",
-    backupInvalidError = "Could not read backup file",
-    restoreConfirmTitle = "Restore backup?",
-    restoreConfirmSummary = "Found records ready to restore:",
-    restoreMergeOption = "Merge & Keep Current",
-    restoreReplaceOption = "Replace All Current",
-    securitySection = "Data Security & Privacy",
-    securityNotice = "Your ledger is strictly isolated to your Google account with encrypted cloud transit and local backup control.",
-    privacySummaryTitle = "Privacy & Security Summary",
-    privacySummaryBody = "• Google Sign-In authenticates only your account.\n• Firestore security rules block every other user from reading or writing your records.\n• Backups are saved locally to a location you choose via Android's system file picker (no broad storage permission needed).\n• You can clear records or delete all account data anytime from Settings.",
-    viewPrivacySummary = "Privacy & Security Info",
-    deleteAccountData = "Delete Account Data & Sign Out",
-    deleteAccountConfirmTitle = "Delete all account data?",
-    deleteAccountConfirmMessage = "This permanently deletes your cloud profile, all transactions, and all ledger entries, then signs you out. Export a backup first if needed.",
-    appVersionLabel = "App Version",
-    ledgerEntriesCountSuffix = "ledger entries",
-    transactionsCountSuffix = "transactions",
-    savingsRateLabel = "Savings",
-    deficitLabel = "Deficit",
-    hideBalance = "Hide balance",
-    showBalance = "Show balance",
-    quickIncome = "Income",
-    quickExpense = "Expense",
-    quickDue = "Due",
-    quickReport = "PNG",
-    monthlyBudgetTitle = "Monthly Budget",
-    setBudget = "Set Budget",
-    editBudget = "Edit",
-    budgetRemaining = "left",
-    budgetOverBy = "over by",
-    budgetSafeDaily = "Safe/day",
-    budgetStatusOnTrack = "On track",
-    budgetStatusWarning = "Near limit",
-    budgetStatusExceeded = "Over budget",
-    budgetNotSetHint = "Set a monthly spending limit to track daily allowance & alerts.",
-    budgetDialogTitle = "Monthly Spending Budget",
-    budgetDialogDesc = "Enter your target spending limit per month (0 to turn off).",
-    cashflowTrendTitle = "6-Month Cashflow Trend",
-    sixMonthOverview = "Income vs Expense",
-    walletBalancesTitle = "Account Balances",
-    insightsTitle = "Smart Insights",
-    dailyAvgSpend = "Daily avg spend",
-    vsLastMonth = "vs last month",
-    firstMonthData = "New period",
-    statementSheetTitle = "Statement (PNG)",
-    statementPngOnlyBadge = "Branded high-resolution PNG image only",
-    statementDaily = "Daily",
-    statementWeekly = "Weekly",
-    statementMonthly = "Monthly",
-    statementDailyTitle = "Daily Financial Statement",
-    statementWeeklyTitle = "Weekly Financial Statement",
-    statementMonthlyTitle = "Monthly Financial Statement",
-    statementCustomTitle = "Custom Range Statement",
-    statementGenerating = "Rendering high-resolution PNG...",
-    savePng = "Save PNG",
-    sharePng = "Share PNG",
-    pngExportSuccess = "PNG statement saved",
-    yearly = "Yearly",
-    todaySummaryTitle = "Today's Activity",
-    todayEntriesSuffix = "today",
-    accountModeLabel = "Account Mode",
-    scopePersonal = "Personal",
-    scopeBusiness = "Business",
-    savingsGoalTitle = "Savings Goal",
-    setSavingsGoal = "Set Goal",
-    editSavingsGoal = "Edit",
-    savingsGoalHint = "Track progress toward an emergency fund or target using your Savings entries.",
-    savingsGoalNameLabel = "Goal Name",
-    savingsGoalNamePlaceholder = "e.g., Emergency Fund, New Phone",
-    savingsGoalTargetLabel = "Target Amount",
-    savingsGoalReached = "Goal reached!",
-    pinLockTitle = "PIN Lock",
-    pinLockDesc = "Protect your ledger with a 4-digit salted SHA-256 PIN on this device.",
-    pinLockEnabledLabel = "PIN lock is active",
-    pinEnterPrompt = "Enter your 4-digit PIN to unlock HisabKhata",
-    pinIncorrectError = "Incorrect PIN. Please try again.",
-    setPinTitle = "Set 4-Digit PIN",
-    setPinDesc = "Only a salted SHA-256 hash is stored — never your raw PIN.",
-    newPinLabel = "4-digit PIN",
-    confirmPinLabel = "Confirm PIN",
-    pinFormatError = "Enter exactly 4 digits (0-9)",
-    pinMismatchError = "PINs do not match",
-    pinEnabledSuccess = "PIN lock enabled",
-    pinDisabledSuccess = "PIN lock disabled",
-    enablePinButton = "Enable PIN",
-    disablePinButton = "Turn Off",
-    changePinButton = "Change PIN",
-    dailyReminderTitle = "Daily Reminder",
-    dailyReminderDesc = "Opt-in notification to log daily income, expenses, and dues.",
-    reminderTimeLabel = "Time",
-    reminderPermissionDenied = "Allow notification permission to enable reminders",
-    sharePngStatement = "PNG",
-    shareReminder = "Share",
-    shareChooserTitle = "Share ledger statement",
-    appearanceLabel = "Appearance",
-    themeSystem = "System",
-    themeLight = "Light",
-    themeDark = "Dark",
-    quickAmountsLabel = "Quick add",
-    daysLeftSuffix = "days left",
-    privacyPolicyTitle = "Privacy Policy",
-    privacyPolicyLink = "Privacy Policy",
-    privacyLastUpdated = "Last updated: December 2026",
-    copyPolicyText = "Copy Policy",
-    sharePolicyText = "Share Policy",
-    policyCopied = "Privacy policy copied",
-    referralTitle = "Invite Friends & Referral",
-    referralSubtitle = "Share HisabKhata with friends and family to help them manage daily income, expenses, and personal dues cleanly.",
-    referralMenuLabel = "Invite Friends / Referral",
-    referralMenuDesc = "Share your personal referral code or apply a friend's code",
-    yourReferralCode = "Your Personal Referral Code",
-    copyCode = "Copy Code",
-    codeCopied = "Referral code copied",
-    shareInvite = "Share Invite",
-    inviteChooserTitle = "Invite friends to HisabKhata",
-    applyFriendCodeTitle = "Have a friend's referral code?",
-    friendCodePlaceholder = "e.g., HK-8K4M2P",
-    applyCodeButton = "Apply Code",
-    referredByLabel = "Referred by",
-    referralCodeInvalid = "Enter a valid referral code (4–20 letters, numbers, or hyphens)",
-    referralOwnCodeError = "You cannot apply your own referral code",
-    referralAppliedSuccess = "Referral code saved",
-    howItWorksTitle = "How it works",
-    howItWorksStep1 = "Copy or share your unique code via WhatsApp, SMS, or Messenger.",
-    howItWorksStep2 = "Friends install HisabKhata and enter your code in Settings → Invite Friends.",
-    howItWorksStep3 = "This referral code is stored on your device with no spam or hidden tracking.",
-    appUpdatesSection = "App Updates",
-    checkForUpdates = "Check for Updates",
-    checkingForUpdates = "Checking...",
-    updateNow = "Update Now",
-    upToDateMessage = "You're using the latest version",
-    updateAvailableMessage = "A new version is available on Google Play",
-    updateDownloadingMessage = "Downloading update...",
-    updateReadyToInstallMessage = "Update downloaded and ready to install",
-    restartToInstall = "Restart",
-    updatePlayUnavailableMessage = "Updates are available automatically once installed from Google Play",
-    updateCancelledMessage = "Update cancelled",
-    updateFailedMessage = "Couldn't check for updates right now"
-)
+object EnStrings : AppStrings() {
+    override val appTitle = "HisabKhata"
+    override val appSubtitle = "Personal Accounting & Ledger"
+    override val signInTitle = "Simple, clear personal accounting"
+    override val signInSubtitle = "Track daily income, expenses, and personal loans/dues in seconds — synced securely to your account."
+    override val signInWithGoogle = "Sign in with Google"
+    override val featureTrackingTitle = "Instant Income & Expense"
+    override val featureTrackingDesc = "Record daily cash, bank, and mobile wallet entries with category breakdowns."
+    override val featureLedgerTitle = "Personal Loans & Due Ledger"
+    override val featureLedgerDesc = "Track money given (পাওনা) and taken (দেনা) per person with one-tap settlement."
+    override val featureBilingualTitle = "English & বাংলা Ready"
+    override val featureBilingualDesc = "Switch seamlessly between English and Bangla anytime with flexible currency."
+    override val tabDashboard = "Dashboard"
+    override val tabTransactions = "Transactions"
+    override val tabLedger = "Ledger"
+    override val addEntry = "Add Entry"
+    override val addDue = "Add Due"
+    override val netBalance = "Net Balance"
+    override val totalIncome = "Total Income"
+    override val totalExpense = "Total Expense"
+    override val incomeShort = "Income"
+    override val expenseShort = "Expense"
+    override val allTime = "All Time"
+    override val monthly = "Monthly"
+    override val spendingByCategory = "Spending by Category"
+    override val noSpendingData = "No expenses recorded for this period yet."
+    override val recentTransactions = "Recent Transactions"
+    override val seeAll = "See All"
+    override val noTransactionsYet = "No transactions yet"
+    override val noTransactionsHint = "Tap + Add Entry to record your first income or expense in under 10 seconds."
+    override val personalLedgerSummary = "Loans & Due Overview"
+    override val receivableLabel = "Receivable"
+    override val payableLabel = "Payable"
+    override val netDueLabel = "Net Due"
+    override val youWillGet = "You'll get"
+    override val youOwe = "You owe"
+    override val settled = "Settled"
+    override val settleUp = "Settle Up"
+    override val searchTransactionsPlaceholder = "Search note, category, or wallet..."
+    override val searchContactsPlaceholder = "Search person or phone..."
+    override val all = "All"
+    override val typeLabel = "Type"
+    override val categoryLabel = "Category"
+    override val paymentMethodLabel = "Payment Method"
+    override val dateRangeLabel = "Date Range"
+    override val thisMonth = "This Month"
+    override val lastMonth = "Last Month"
+    override val last7Days = "Last 7 Days"
+    override val customRange = "Custom"
+    override val clearFilters = "Reset"
+    override val entriesCountSuffix = "entries"
+    override val newEntryTitle = "New Entry"
+    override val editEntryTitle = "Edit Entry"
+    override val amountLabel = "Amount"
+    override val amountPlaceholder = "0"
+    override val invalidAmountError = "Enter a valid amount greater than 0"
+    override val dateLabel = "Date"
+    override val today = "Today"
+    override val yesterday = "Yesterday"
+    override val pickDate = "Pick Date"
+    override val noteLabel = "Note (Optional)"
+    override val notePlaceholder = "e.g., Groceries, Rickshaw, Salary..."
+    override val saveEntry = "Save Entry"
+    override val updateEntry = "Update Entry"
+    override val deleteEntry = "Delete"
+    override val deleteConfirmTitle = "Delete this entry?"
+    override val deleteConfirmMessage = "This entry will be permanently removed from your records."
+    override val cancel = "Cancel"
+    override val delete = "Delete"
+    override val confirm = "Confirm"
+    override val ledgerGivenLabel = "Given (Receivable)"
+    override val ledgerTakenLabel = "Taken (Payable)"
+    override val ledgerGivenDesc = "They owe you"
+    override val ledgerTakenDesc = "You owe them"
+    override val newLedgerEntryTitle = "New Ledger Entry"
+    override val editLedgerEntryTitle = "Edit Ledger Entry"
+    override val contactNameLabel = "Person Name"
+    override val contactNamePlaceholder = "e.g., Rahim Bhai, Nusrat Apa"
+    override val contactPhoneLabel = "Phone / Tag (Optional)"
+    override val contactPhonePlaceholder = "e.g., 017XXXXXXXX"
+    override val contactNameRequired = "Please enter a person's name"
+    override val settlementBadge = "Settlement"
+    override val markSettlement = "Settlement payment"
+    override val noContactsYet = "No due entries yet"
+    override val noContactsHint = "Keep track of money given to or borrowed from friends and family."
+    override val ledgerReceivableFilter = "Receivable"
+    override val ledgerPayableFilter = "Payable"
+    override val ledgerSettledFilter = "Settled"
+    override val deleteContactTitle = "Delete contact ledger?"
+    override val deleteContactMessage = "All ledger entries for this person will be permanently deleted."
+    override val settingsTitle = "Preferences & Data"
+    override val languageLabel = "Language / ভাষা"
+    override val currencyLabel = "Currency"
+    override val dataManagementSection = "Data Management"
+    override val clearAllData = "Clear All Data"
+    override val clearAllConfirmTitle = "Clear all records?"
+    override val clearAllConfirmMessage = "All transactions and due ledger entries will be deleted so you can start completely fresh."
+    override val signOut = "Sign Out"
+    override val signedInAs = "Signed in as"
+    override val dataClearedSuccess = "All records cleared"
+    override val entrySavedSuccess = "Entry saved"
+    override val entryDeletedSuccess = "Entry deleted"
+    override val settlementSavedSuccess = "Settlement recorded"
+    override val retry = "Retry"
+    override val loadingData = "Loading your ledger..."
+    override val errorLoadingTitle = "Could not load data"
+    override val startDate = "Start Date"
+    override val endDate = "End Date"
+    override val selectCustomDates = "Select Date Range"
+    override val apply = "Apply"
+    override val totalGiven = "Total Given"
+    override val totalTaken = "Total Taken"
+    override val tapToEditHint = "Tap any entry to edit or delete"
+    override val accountSyncSection = "User Account & Cloud Sync"
+    override val cloudSyncActive = "Cloud Sync Active"
+    override val offlineCacheReady = "Offline cache enabled"
+    override val syncNow = "Sync Now"
+    override val syncing = "Syncing..."
+    override val lastSyncedLabel = "Last synced"
+    override val notSyncedYet = "Ready to sync"
+    override val syncSuccess = "Cloud data is up to date"
+    override val backupSection = "Data Backup & Restore"
+    override val exportBackup = "Export Backup (JSON)"
+    override val exportBackupDesc = "Save all transactions & ledger records to a file"
+    override val restoreBackup = "Restore from Backup"
+    override val restoreBackupDesc = "Import a saved HisabKhata JSON backup"
+    override val backupExportSuccess = "Backup saved successfully"
+    override val backupRestoreSuccess = "Backup restored successfully"
+    override val backupInvalidError = "Could not read backup file"
+    override val restoreConfirmTitle = "Restore backup?"
+    override val restoreConfirmSummary = "Found records ready to restore:"
+    override val restoreMergeOption = "Merge & Keep Current"
+    override val restoreReplaceOption = "Replace All Current"
+    override val securitySection = "Data Security & Privacy"
+    override val securityNotice = "Your ledger is strictly isolated to your Google account with encrypted cloud transit and local backup control."
+    override val privacySummaryTitle = "Privacy & Security Summary"
+    override val privacySummaryBody = "• Google Sign-In authenticates only your account.\n• Firestore security rules block every other user from reading or writing your records.\n• Backups are saved locally to a location you choose via Android's system file picker (no broad storage permission needed).\n• You can clear records or delete all account data anytime from Settings."
+    override val viewPrivacySummary = "Privacy & Security Info"
+    override val deleteAccountData = "Delete Account"
+    override val deleteAccountConfirmTitle = "Delete your account permanently?"
+    override val deleteAccountConfirmMessage = "This permanently deletes your sign-in account, cloud profile, transactions and ledger entries. You must verify your identity first. Export a backup first if needed."
+    override val appVersionLabel = "App Version"
+    override val ledgerEntriesCountSuffix = "ledger entries"
+    override val transactionsCountSuffix = "transactions"
+    override val savingsRateLabel = "Savings"
+    override val deficitLabel = "Deficit"
+    override val hideBalance = "Hide balance"
+    override val showBalance = "Show balance"
+    override val quickIncome = "Income"
+    override val quickExpense = "Expense"
+    override val quickDue = "Due"
+    override val quickReport = "PNG"
+    override val monthlyBudgetTitle = "Monthly Budget"
+    override val setBudget = "Set Budget"
+    override val editBudget = "Edit"
+    override val budgetRemaining = "left"
+    override val budgetOverBy = "over by"
+    override val budgetSafeDaily = "Safe/day"
+    override val budgetStatusOnTrack = "On track"
+    override val budgetStatusWarning = "Near limit"
+    override val budgetStatusExceeded = "Over budget"
+    override val budgetNotSetHint = "Set a monthly spending limit to track daily allowance & alerts."
+    override val budgetDialogTitle = "Monthly Spending Budget"
+    override val budgetDialogDesc = "Enter your target spending limit per month (0 to turn off)."
+    override val cashflowTrendTitle = "6-Month Cashflow Trend"
+    override val sixMonthOverview = "Income vs Expense"
+    override val walletBalancesTitle = "Account Balances"
+    override val insightsTitle = "Smart Insights"
+    override val dailyAvgSpend = "Daily avg spend"
+    override val vsLastMonth = "vs last month"
+    override val firstMonthData = "New period"
+    override val statementSheetTitle = "Statement (PNG)"
+    override val statementPngOnlyBadge = "Branded high-resolution PNG image only"
+    override val statementDaily = "Daily"
+    override val statementWeekly = "Weekly"
+    override val statementMonthly = "Monthly"
+    override val statementDailyTitle = "Daily Financial Statement"
+    override val statementWeeklyTitle = "Weekly Financial Statement"
+    override val statementMonthlyTitle = "Monthly Financial Statement"
+    override val statementCustomTitle = "Custom Range Statement"
+    override val statementGenerating = "Rendering high-resolution PNG..."
+    override val savePng = "Save PNG"
+    override val sharePng = "Share PNG"
+    override val pngExportSuccess = "PNG statement saved"
+    override val yearly = "Yearly"
+    override val todaySummaryTitle = "Today's Activity"
+    override val todayEntriesSuffix = "today"
+    override val accountModeLabel = "Account Mode"
+    override val scopePersonal = "Personal"
+    override val scopeBusiness = "Business"
+    override val savingsGoalTitle = "Savings Goal"
+    override val setSavingsGoal = "Set Goal"
+    override val editSavingsGoal = "Edit"
+    override val savingsGoalHint = "Track progress toward an emergency fund or target using your Savings entries."
+    override val savingsGoalNameLabel = "Goal Name"
+    override val savingsGoalNamePlaceholder = "e.g., Emergency Fund, New Phone"
+    override val savingsGoalTargetLabel = "Target Amount"
+    override val savingsGoalReached = "Goal reached!"
+    override val pinLockTitle = "PIN Lock"
+    override val pinLockDesc = "Protect your ledger with a 4-digit salted SHA-256 PIN on this device."
+    override val pinLockEnabledLabel = "PIN lock is active"
+    override val pinEnterPrompt = "Enter your 4–6 digit PIN to unlock HisabKhata"
+    override val pinIncorrectError = "Incorrect PIN. Please try again."
+    override val setPinTitle = "Set 4-Digit PIN"
+    override val setPinDesc = "Choose a 4–6 digit PIN (6 recommended). The verifier is protected by Android Keystore."
+    override val newPinLabel = "4-digit PIN"
+    override val confirmPinLabel = "Confirm PIN"
+    override val pinFormatError = "Enter 4–6 digits (0-9)"
+    override val pinMismatchError = "PINs do not match"
+    override val pinEnabledSuccess = "PIN lock enabled"
+    override val pinDisabledSuccess = "PIN lock disabled"
+    override val enablePinButton = "Enable PIN"
+    override val disablePinButton = "Turn Off"
+    override val changePinButton = "Change PIN"
+    override val dailyReminderTitle = "Daily Reminder"
+    override val dailyReminderDesc = "Opt-in notification to log daily income, expenses, and dues."
+    override val reminderTimeLabel = "Time"
+    override val reminderPermissionDenied = "Allow notification permission to enable reminders"
+    override val sharePngStatement = "PNG"
+    override val shareReminder = "Share"
+    override val shareChooserTitle = "Share ledger statement"
+    override val appearanceLabel = "Appearance"
+    override val themeSystem = "System"
+    override val themeLight = "Light"
+    override val themeDark = "Dark"
+    override val quickAmountsLabel = "Quick add"
+    override val daysLeftSuffix = "days left"
+    override val privacyPolicyTitle = "Privacy Policy"
+    override val privacyPolicyLink = "Privacy Policy"
+    override val privacyLastUpdated = "Last updated: December 2026"
+    override val copyPolicyText = "Copy Policy"
+    override val sharePolicyText = "Share Policy"
+    override val policyCopied = "Privacy policy copied"
+    override val referralTitle = "Invite Friends & Referral"
+    override val referralSubtitle = "Share HisabKhata with friends and family to help them manage daily income, expenses, and personal dues cleanly."
+    override val referralMenuLabel = "Invite Friends / Referral"
+    override val referralMenuDesc = "Share your personal referral code or apply a friend's code"
+    override val yourReferralCode = "Your Personal Referral Code"
+    override val copyCode = "Copy Code"
+    override val codeCopied = "Referral code copied"
+    override val shareInvite = "Share Invite"
+    override val inviteChooserTitle = "Invite friends to HisabKhata"
+    override val applyFriendCodeTitle = "Have a friend's referral code?"
+    override val friendCodePlaceholder = "e.g., HK-8K4M2P"
+    override val applyCodeButton = "Apply Code"
+    override val referredByLabel = "Referred by"
+    override val referralCodeInvalid = "Enter a valid referral code (4–20 letters, numbers, or hyphens)"
+    override val referralOwnCodeError = "You cannot apply your own referral code"
+    override val referralAppliedSuccess = "Referral code saved"
+    override val howItWorksTitle = "How it works"
+    override val howItWorksStep1 = "Copy or share your unique code via WhatsApp, SMS, or Messenger."
+    override val howItWorksStep2 = "Friends install HisabKhata and enter your code in Settings → Invite Friends."
+    override val howItWorksStep3 = "This referral code is stored on your device with no spam or hidden tracking."
+    override val appUpdatesSection = "App Updates"
+    override val checkForUpdates = "Check for Updates"
+    override val checkingForUpdates = "Checking..."
+    override val updateNow = "Update Now"
+    override val upToDateMessage = "You're using the latest version"
+    override val updateAvailableMessage = "Update now to download and install the new version."
+    override val updateInstallingMessage = "Installing… Confirm if Android asks."
+    override val updateDownloadingMessage = "Downloading… Installation will start automatically."
+    override val updateReadyToInstallMessage = "Update downloaded. Tap Install to continue."
+    override val installUpdate = "Install"
+    override val updatePermissionMessage = "Allow installation from HisabKhata to continue."
+    override val updateCancelledMessage = "Update cancelled"
+    override val updateFailedMessage = "Update failed. Please try again."
+}
 
-val BnStrings = AppStrings(
-    appTitle = "হিসাবখাতা",
-    appSubtitle = "ব্যক্তিগত আয়-ব্যয় ও বাকি হিসাব",
-    signInTitle = "সহজ ও পরিচ্ছন্ন ব্যক্তিগত হিসাব",
-    signInSubtitle = "প্রতিদিনের আয়, ব্যয় এবং বাকি বা ধার-দেনার হিসাব রাখুন মুহূর্তেই — নিরাপদ ক্লাউড সিঙ্কসহ।",
-    signInWithGoogle = "গুগল দিয়ে সাইন ইন করুন",
-    featureTrackingTitle = "দ্রুত আয় ও ব্যয় এন্ট্রি",
-    featureTrackingDesc = "নগদ, ব্যাংক ও মোবাইল ওয়ালেটের দৈনন্দিন হিসাব ও খাতভিত্তিক চার্ট দেখুন।",
-    featureLedgerTitle = "বাকি ও লেনদেন খাতা",
-    featureLedgerDesc = "কার কাছে কত পাওনা আর কার কাছে দেনা — এক ট্যাপেই পরিশোধসহ হিসাব রাখুন।",
-    featureBilingualTitle = "বাংলা ও ইংরেজি সুবিধা",
-    featureBilingualDesc = "যেকোনো সময় বাংলা বা ইংরেজি ভাষা এবং পছন্দের মুদ্রা বেছে নিন।",
-    tabDashboard = "ড্যাশবোর্ড",
-    tabTransactions = "লেনদেন",
-    tabLedger = "বাকি খাতা",
-    addEntry = "নতুন এন্ট্রি",
-    addDue = "বাকি যোগ",
-    netBalance = "মোট ব্যালেন্স",
-    totalIncome = "মোট আয়",
-    totalExpense = "মোট ব্যয়",
-    incomeShort = "আয়",
-    expenseShort = "ব্যয়",
-    allTime = "সব সময়",
-    monthly = "মাসিক",
-    spendingByCategory = "খাতভিত্তিক ব্যয়",
-    noSpendingData = "এই সময়ে এখনো কোনো ব্যয়ের হিসাব নেই।",
-    recentTransactions = "সাম্প্রতিক লেনদেন",
-    seeAll = "সব দেখুন",
-    noTransactionsYet = "এখনো কোনো লেনদেন নেই",
-    noTransactionsHint = "১০ সেকেন্ডের কম সময়ে আয় বা ব্যয় যোগ করতে '+ নতুন এন্ট্রি' চাপুন।",
-    personalLedgerSummary = "বাকি ও ধার-দেনার সারসংক্ষেপ",
-    receivableLabel = "পাওনা",
-    payableLabel = "দেনা",
-    netDueLabel = "নিট বাকি",
-    youWillGet = "পাবেন",
-    youOwe = "দিবেন",
-    settled = "পরিশোধিত",
-    settleUp = "পরিশোধ",
-    searchTransactionsPlaceholder = "নোট, খাত বা মাধ্যম খুঁজুন...",
-    searchContactsPlaceholder = "নাম বা নম্বর খুঁজুন...",
-    all = "সব",
-    typeLabel = "ধরন",
-    categoryLabel = "খাত",
-    paymentMethodLabel = "পেমেন্ট মাধ্যম",
-    dateRangeLabel = "সময়সীমা",
-    thisMonth = "এই মাস",
-    lastMonth = "গত মাস",
-    last7Days = "গত ৭ দিন",
-    customRange = "নির্দিষ্ট দিন",
-    clearFilters = "রিসেট",
-    entriesCountSuffix = "টি এন্ট্রি",
-    newEntryTitle = "নতুন লেনদেন",
-    editEntryTitle = "লেনদেন সম্পাদনা",
-    amountLabel = "পরিমাণ",
-    amountPlaceholder = "০",
-    invalidAmountError = "০-এর চেয়ে বড় সঠিক পরিমাণ লিখুন",
-    dateLabel = "তারিখ",
-    today = "আজ",
-    yesterday = "গতকাল",
-    pickDate = "তারিখ বাছুন",
-    noteLabel = "নোট (ঐচ্ছিক)",
-    notePlaceholder = "যেমন: বাজার, রিকশা ভাড়া, বেতন...",
-    saveEntry = "সংরক্ষণ করুন",
-    updateEntry = "আপডেট করুন",
-    deleteEntry = "মুছুন",
-    deleteConfirmTitle = "এন্ট্রিটি মুছে ফেলবেন?",
-    deleteConfirmMessage = "এই হিসাবটি স্থায়ীভাবে মুছে ফেলা হবে।",
-    cancel = "বাতিল",
-    delete = "মুছুন",
-    confirm = "নিশ্চিত করুন",
-    ledgerGivenLabel = "দিয়েছি (পাওনা)",
-    ledgerTakenLabel = "নিয়েছি (দেনা)",
-    ledgerGivenDesc = "আপনি পাবেন",
-    ledgerTakenDesc = "আপনি দিবেন",
-    newLedgerEntryTitle = "নতুন বাকি এন্ট্রি",
-    editLedgerEntryTitle = "বাকি এন্ট্রি সম্পাদনা",
-    contactNameLabel = "ব্যক্তির নাম",
-    contactNamePlaceholder = "যেমন: রহিম ভাই, নুসরাত আপা",
-    contactPhoneLabel = "ফোন / পরিচিতি (ঐচ্ছিক)",
-    contactPhonePlaceholder = "যেমন: 017XXXXXXXX",
-    contactNameRequired = "অনুগ্রহ করে ব্যক্তির নাম লিখুন",
-    settlementBadge = "পরিশোধ",
-    markSettlement = "পরিশোধ এন্ট্রি",
-    noContactsYet = "এখনো কোনো বাকি হিসাব নেই",
-    noContactsHint = "বন্ধু বা পরিবারের সাথে দেওয়া-নেওয়া টাকার হিসাব সহজেই রাখুন।",
-    ledgerReceivableFilter = "পাওনা",
-    ledgerPayableFilter = "দেনা",
-    ledgerSettledFilter = "পরিশোধিত",
-    deleteContactTitle = "এই ব্যক্তির হিসাব মুছবেন?",
-    deleteContactMessage = "এই ব্যক্তির সব বাকি ও লেনদেন স্থায়ীভাবে মুছে যাবে।",
-    settingsTitle = "সেটিংস ও ডেটা",
-    languageLabel = "ভাষা / Language",
-    currencyLabel = "মুদ্রা (Currency)",
-    dataManagementSection = "ডেটা ব্যবস্থাপনা",
-    clearAllData = "সব ডেটা মুছে ফেলুন",
-    clearAllConfirmTitle = "সব হিসাব মুছে ফেলবেন?",
-    clearAllConfirmMessage = "আপনার সব আয়-ব্যয় ও বাকি হিসাব মুছে নতুন করে শুরু করার সুযোগ পাবেন।",
-    signOut = "সাইন আউট",
-    signedInAs = "লগইন করা অ্যাকাউন্ট",
-    dataClearedSuccess = "সব হিসাব মুছে ফেলা হয়েছে",
-    entrySavedSuccess = "হিসাব সংরক্ষিত হয়েছে",
-    entryDeletedSuccess = "হিসাব মুছে ফেলা হয়েছে",
-    settlementSavedSuccess = "পরিশোধ সংরক্ষিত হয়েছে",
-    retry = "আবার চেষ্টা করুন",
-    loadingData = "হিসাব লোড হচ্ছে...",
-    errorLoadingTitle = "ডেটা লোড করা যায়নি",
-    startDate = "শুরুর তারিখ",
-    endDate = "শেষ তারিখ",
-    selectCustomDates = "তারিখ সীমা বাছুন",
-    apply = "প্রয়োগ করুন",
-    totalGiven = "মোট দেওয়া",
-    totalTaken = "মোট নেওয়া",
-    tapToEditHint = "সম্পাদনা বা মুছতে যেকোনো এন্ট্রিতে ট্যাপ করুন",
-    accountSyncSection = "অ্যাকাউন্ট ও ক্লাউড সিঙ্ক",
-    cloudSyncActive = "ক্লাউড সিঙ্ক চালু আছে",
-    offlineCacheReady = "অফলাইন ক্যাশ প্রস্তুত",
-    syncNow = "সিঙ্ক করুন",
-    syncing = "সিঙ্ক হচ্ছে...",
-    lastSyncedLabel = "সর্বশেষ সিঙ্ক",
-    notSyncedYet = "সিঙ্কের জন্য প্রস্তুত",
-    syncSuccess = "সব ডেটা ক্লাউডে হালনাগাদ হয়েছে",
-    backupSection = "ডেটা ব্যাকআপ ও রিস্টোর",
-    exportBackup = "ব্যাকআপ সংরক্ষণ (JSON)",
-    exportBackupDesc = "সব আয়-ব্যয় ও বাকি হিসাব ফাইলে সেভ করুন",
-    restoreBackup = "ব্যাকআপ থেকে ফিরিয়ে আনুন",
-    restoreBackupDesc = "সেভ করা হিসাবখাতা JSON ফাইল ইমপোর্ট করুন",
-    backupExportSuccess = "ব্যাকআপ সফলভাবে সংরক্ষিত হয়েছে",
-    backupRestoreSuccess = "ব্যাকআপ সফলভাবে রিস্টোর হয়েছে",
-    backupInvalidError = "ব্যাকআপ ফাইলটি পড়া যায়নি",
-    restoreConfirmTitle = "ব্যাকআপ রিস্টোর করবেন?",
-    restoreConfirmSummary = "ব্যাকআপ ফাইলে পাওয়া গেছে:",
-    restoreMergeOption = "আগের সাথে যোগ করুন",
-    restoreReplaceOption = "সব মুছে প্রতিস্থাপন করুন",
-    securitySection = "ডেটা নিরাপত্তা ও প্রাইভেসি",
-    securityNotice = "আপনার সব হিসাব গুগল অ্যাকাউন্টের সাথে নিরাপদে সংরক্ষিত এবং অন্য কেউ তা দেখতে বা পরিবর্তন করতে পারবে না।",
-    privacySummaryTitle = "প্রাইভেসি ও নিরাপত্তার তথ্য",
-    privacySummaryBody = "• শুধুমাত্র আপনার গুগল অ্যাকাউন্ট দিয়েই ডেটা অ্যাক্সেস করা যায়।\n• ফায়ারস্টোর সিকিউরিটি রুলসের মাধ্যমে অন্য কোনো ব্যবহারকারী আপনার হিসাব দেখতে পারে না।\n• ব্যাকআপ ফাইল আপনার পছন্দের ফোল্ডারে নিরাপদে সেভ হয় (কোনো অপ্রয়োজনীয় স্টোরেজ পারমিশন ছাড়াই)।\n• আপনি যেকোনো সময় সব ডেটা মুছে ফেলতে বা অ্যাকাউন্ট ডেটা ডিলিট করতে পারবেন।",
-    viewPrivacySummary = "প্রাইভেসি ও নিরাপত্তা তথ্য",
-    deleteAccountData = "অ্যাকাউন্ট ডেটা মুছে সাইন আউট",
-    deleteAccountConfirmTitle = "সব অ্যাকাউন্ট ডেটা মুছে ফেলবেন?",
-    deleteAccountConfirmMessage = "এতে আপনার ক্লাউড প্রোফাইল, সব লেনদেন ও বাকি হিসাব স্থায়ীভাবে মুছে যাবে এবং আপনি সাইন আউট হয়ে যাবেন। প্রয়োজনে আগে ব্যাকআপ নিন।",
-    appVersionLabel = "অ্যাপ ভার্সন",
-    ledgerEntriesCountSuffix = "টি বাকি এন্ট্রি",
-    transactionsCountSuffix = "টি লেনদেন",
-    savingsRateLabel = "সঞ্চয় হার",
-    deficitLabel = "ঘাটতি",
-    hideBalance = "ব্যালেন্স লুকান",
-    showBalance = "ব্যালেন্স দেখুন",
-    quickIncome = "আয়",
-    quickExpense = "ব্যয়",
-    quickDue = "বাকি",
-    quickReport = "PNG",
-    monthlyBudgetTitle = "মাসিক বাজেট",
-    setBudget = "বাজেট দিন",
-    editBudget = "পরিবর্তন",
-    budgetRemaining = "বাকি",
-    budgetOverBy = "বেশি খরচ",
-    budgetSafeDaily = "দৈনিক সীমা",
-    budgetStatusOnTrack = "স্বাভাবিক",
-    budgetStatusWarning = "সীমার কাছাকাছি",
-    budgetStatusExceeded = "বাজেট পার",
-    budgetNotSetHint = "মাসিক খরচের সীমা সেট করে দৈনিক খরচ ও সতর্কতা দেখুন।",
-    budgetDialogTitle = "মাসিক খরচের বাজেট",
-    budgetDialogDesc = "প্রতি মাসের খরচের লক্ষ্য নির্ধারণ করুন (বন্ধ করতে ০ লিখুন)।",
-    cashflowTrendTitle = "৬ মাসের ক্যাশফ্লো ট্রেন্ড",
-    sixMonthOverview = "আয় বনাম ব্যয়",
-    walletBalancesTitle = "অ্যাকাউন্ট ব্যালেন্স",
-    insightsTitle = "স্মার্ট বিশ্লেষণ",
-    dailyAvgSpend = "দৈনিক গড় ব্যয়",
-    vsLastMonth = "গত মাসের তুলনায়",
-    firstMonthData = "নতুন মাস",
-    statementSheetTitle = "স্টেটমেন্ট (PNG)",
-    statementPngOnlyBadge = "শুধুমাত্র হাই-রেজোলিউশন PNG ইমেজ ফরম্যাট",
-    statementDaily = "দৈনিক",
-    statementWeekly = "সাপ্তাহিক",
-    statementMonthly = "মাসিক",
-    statementDailyTitle = "দৈনিক হিসাব বিবরণী",
-    statementWeeklyTitle = "সাপ্তাহিক হিসাব বিবরণী",
-    statementMonthlyTitle = "মাসিক হিসাব বিবরণী",
-    statementCustomTitle = "নির্দিষ্ট তারিখের বিবরণী",
-    statementGenerating = "হাই-রেজোলিউশন PNG তৈরি হচ্ছে...",
-    savePng = "PNG সেভ",
-    sharePng = "PNG শেয়ার",
-    pngExportSuccess = "PNG স্টেটমেন্ট সেভ হয়েছে",
-    yearly = "বার্ষিক",
-    todaySummaryTitle = "আজকের হিসাব",
-    todayEntriesSuffix = "টি আজ",
-    accountModeLabel = "অ্যাকাউন্ট ধরন",
-    scopePersonal = "ব্যক্তিগত",
-    scopeBusiness = "ব্যবসা",
-    savingsGoalTitle = "সঞ্চয় লক্ষ্য",
-    setSavingsGoal = "লক্ষ্য দিন",
-    editSavingsGoal = "পরিবর্তন",
-    savingsGoalHint = "সঞ্চয় খাতের এন্ট্রি থেকে জরুরি তহবিল বা লক্ষ্যের অগ্রগতি দেখুন।",
-    savingsGoalNameLabel = "লক্ষ্যের নাম",
-    savingsGoalNamePlaceholder = "যেমন: জরুরি তহবিল, ল্যাপটপ",
-    savingsGoalTargetLabel = "লক্ষ্যমাত্রা",
-    savingsGoalReached = "লক্ষ্য পূর্ণ হয়েছে!",
-    pinLockTitle = "PIN লক",
-    pinLockDesc = "এই ডিভাইসে ৪-অঙ্কের নিরাপদ PIN দিয়ে আপনার হিসাবখাতা সুরক্ষিত রাখুন।",
-    pinLockEnabledLabel = "PIN লক চালু আছে",
-    pinEnterPrompt = "হিসাবখাতা খুলতে আপনার ৪-অঙ্কের PIN দিন",
-    pinIncorrectError = "ভুল PIN। আবার চেষ্টা করুন।",
-    setPinTitle = "৪-অঙ্কের PIN সেট করুন",
-    setPinDesc = "আপনার আসল PIN নয়, শুধুমাত্র সল্টেড SHA-256 হ্যাশ সংরক্ষণ করা হয়।",
-    newPinLabel = "৪-অঙ্কের PIN",
-    confirmPinLabel = "PIN নিশ্চিত করুন",
-    pinFormatError = "সঠিক ৪টি সংখ্যা (০–৯) লিখুন",
-    pinMismatchError = "PIN দুটি মেলেনি",
-    pinEnabledSuccess = "PIN লক চালু হয়েছে",
-    pinDisabledSuccess = "PIN লক বন্ধ হয়েছে",
-    enablePinButton = "PIN চালু",
-    disablePinButton = "বন্ধ করুন",
-    changePinButton = "PIN বদলান",
-    dailyReminderTitle = "দৈনিক রিমাইন্ডার",
-    dailyReminderDesc = "প্রতিদিনের আয়-ব্যয় ও বাকি হিসাব লিখতে রিমাইন্ডার নোটিফিকেশন।",
-    reminderTimeLabel = "সময়",
-    reminderPermissionDenied = "রিমাইন্ডার চালু করতে নোটিফিকেশন পারমিশন দিন",
-    sharePngStatement = "PNG",
-    shareReminder = "শেয়ার",
-    shareChooserTitle = "বাকি হিসাব শেয়ার করুন",
-    appearanceLabel = "থিম (Appearance)",
-    themeSystem = "সিস্টেম",
-    themeLight = "লাইট",
-    themeDark = "ডার্ক",
-    quickAmountsLabel = "দ্রুত যোগ",
-    daysLeftSuffix = "দিন বাকি",
-    privacyPolicyTitle = "প্রাইভেসি পলিসি",
-    privacyPolicyLink = "প্রাইভেসি পলিসি",
-    privacyLastUpdated = "সর্বশেষ হালনাগাদ: ডিসেম্বর ২০২৬",
-    copyPolicyText = "কপি করুন",
-    sharePolicyText = "শেয়ার করুন",
-    policyCopied = "প্রাইভেসি পলিসি কপি হয়েছে",
-    referralTitle = "বন্ধুদের আমন্ত্রণ ও রেফারেল",
-    referralSubtitle = "পরিবার ও বন্ধুদের সাথে হিসাবখাতা শেয়ার করুন, যাতে তারাও সহজে আয়-ব্যয় ও বাকি হিসাব রাখতে পারেন।",
-    referralMenuLabel = "বন্ধুদের আমন্ত্রণ / রেফারেল",
-    referralMenuDesc = "নিজের রেফারেল কোড শেয়ার করুন বা বন্ধুর কোড দিন",
-    yourReferralCode = "আপনার ব্যক্তিগত রেফারেল কোড",
-    copyCode = "কোড কপি",
-    codeCopied = "রেফারেল কোড কপি হয়েছে",
-    shareInvite = "আমন্ত্রণ পাঠান",
-    inviteChooserTitle = "হিসাবখাতা-তে বন্ধুদের আমন্ত্রণ জানান",
-    applyFriendCodeTitle = "বন্ধুর রেফারেল কোড আছে?",
-    friendCodePlaceholder = "যেমন: HK-8K4M2P",
-    applyCodeButton = "কোড প্রয়োগ করুন",
-    referredByLabel = "রেফার করেছেন",
-    referralCodeInvalid = "সঠিক রেফারেল কোড লিখুন (৪–২০ অক্ষর বা সংখ্যা)",
-    referralOwnCodeError = "নিজের রেফারেল কোড নিজে ব্যবহার করা যাবে না",
-    referralAppliedSuccess = "রেফারেল কোড সংরক্ষিত হয়েছে",
-    howItWorksTitle = "যেভাবে কাজ করে",
-    howItWorksStep1 = "আপনার ইউনিক কোড কপি করে WhatsApp, SMS বা Messenger-এ শেয়ার করুন।",
-    howItWorksStep2 = "বন্ধুরা অ্যাপ খুলে সেটিংস → বন্ধুদের আমন্ত্রণ অপশনে কোডটি বসাতে পারবেন।",
-    howItWorksStep3 = "কোনো স্প্যাম বা অপ্রয়োজনীয় ট্র্যাকিং ছাড়াই কোডটি শুধু আপনার ডিভাইসে সংরক্ষিত থাকে।",
-    appUpdatesSection = "অ্যাপ আপডেট",
-    checkForUpdates = "আপডেট যাচাই করুন",
-    checkingForUpdates = "যাচাই হচ্ছে...",
-    updateNow = "এখনই আপডেট",
-    upToDateMessage = "আপনি সর্বশেষ ভার্সন ব্যবহার করছেন",
-    updateAvailableMessage = "Google Play-তে নতুন ভার্সন পাওয়া গেছে",
-    updateDownloadingMessage = "আপডেট ডাউনলোড হচ্ছে...",
-    updateReadyToInstallMessage = "আপডেট ডাউনলোড সম্পন্ন, ইনস্টলের জন্য প্রস্তুত",
-    restartToInstall = "রিস্টার্ট",
-    updatePlayUnavailableMessage = "Google Play থেকে ইনস্টল করা হলে আপডেট স্বয়ংক্রিয়ভাবে পাওয়া যাবে",
-    updateCancelledMessage = "আপডেট বাতিল করা হয়েছে",
-    updateFailedMessage = "এই মুহূর্তে আপডেট যাচাই করা যায়নি"
-)
+object BnStrings : AppStrings() {
+    override val appTitle = "হিসাবখাতা"
+    override val appSubtitle = "ব্যক্তিগত আয়-ব্যয় ও বাকি হিসাব"
+    override val signInTitle = "সহজ ও পরিচ্ছন্ন ব্যক্তিগত হিসাব"
+    override val signInSubtitle = "প্রতিদিনের আয়, ব্যয় এবং বাকি বা ধার-দেনার হিসাব রাখুন মুহূর্তেই — নিরাপদ ক্লাউড সিঙ্কসহ।"
+    override val signInWithGoogle = "গুগল দিয়ে সাইন ইন করুন"
+    override val featureTrackingTitle = "দ্রুত আয় ও ব্যয় এন্ট্রি"
+    override val featureTrackingDesc = "নগদ, ব্যাংক ও মোবাইল ওয়ালেটের দৈনন্দিন হিসাব ও খাতভিত্তিক চার্ট দেখুন।"
+    override val featureLedgerTitle = "বাকি ও লেনদেন খাতা"
+    override val featureLedgerDesc = "কার কাছে কত পাওনা আর কার কাছে দেনা — এক ট্যাপেই পরিশোধসহ হিসাব রাখুন।"
+    override val featureBilingualTitle = "বাংলা ও ইংরেজি সুবিধা"
+    override val featureBilingualDesc = "যেকোনো সময় বাংলা বা ইংরেজি ভাষা এবং পছন্দের মুদ্রা বেছে নিন।"
+    override val tabDashboard = "ড্যাশবোর্ড"
+    override val tabTransactions = "লেনদেন"
+    override val tabLedger = "বাকি খাতা"
+    override val addEntry = "নতুন এন্ট্রি"
+    override val addDue = "বাকি যোগ"
+    override val netBalance = "মোট ব্যালেন্স"
+    override val totalIncome = "মোট আয়"
+    override val totalExpense = "মোট ব্যয়"
+    override val incomeShort = "আয়"
+    override val expenseShort = "ব্যয়"
+    override val allTime = "সব সময়"
+    override val monthly = "মাসিক"
+    override val spendingByCategory = "খাতভিত্তিক ব্যয়"
+    override val noSpendingData = "এই সময়ে এখনো কোনো ব্যয়ের হিসাব নেই।"
+    override val recentTransactions = "সাম্প্রতিক লেনদেন"
+    override val seeAll = "সব দেখুন"
+    override val noTransactionsYet = "এখনো কোনো লেনদেন নেই"
+    override val noTransactionsHint = "১০ সেকেন্ডের কম সময়ে আয় বা ব্যয় যোগ করতে '+ নতুন এন্ট্রি' চাপুন।"
+    override val personalLedgerSummary = "বাকি ও ধার-দেনার সারসংক্ষেপ"
+    override val receivableLabel = "পাওনা"
+    override val payableLabel = "দেনা"
+    override val netDueLabel = "নিট বাকি"
+    override val youWillGet = "পাবেন"
+    override val youOwe = "দিবেন"
+    override val settled = "পরিশোধিত"
+    override val settleUp = "পরিশোধ"
+    override val searchTransactionsPlaceholder = "নোট, খাত বা মাধ্যম খুঁজুন..."
+    override val searchContactsPlaceholder = "নাম বা নম্বর খুঁজুন..."
+    override val all = "সব"
+    override val typeLabel = "ধরন"
+    override val categoryLabel = "খাত"
+    override val paymentMethodLabel = "পেমেন্ট মাধ্যম"
+    override val dateRangeLabel = "সময়সীমা"
+    override val thisMonth = "এই মাস"
+    override val lastMonth = "গত মাস"
+    override val last7Days = "গত ৭ দিন"
+    override val customRange = "নির্দিষ্ট দিন"
+    override val clearFilters = "রিসেট"
+    override val entriesCountSuffix = "টি এন্ট্রি"
+    override val newEntryTitle = "নতুন লেনদেন"
+    override val editEntryTitle = "লেনদেন সম্পাদনা"
+    override val amountLabel = "পরিমাণ"
+    override val amountPlaceholder = "০"
+    override val invalidAmountError = "০-এর চেয়ে বড় সঠিক পরিমাণ লিখুন"
+    override val dateLabel = "তারিখ"
+    override val today = "আজ"
+    override val yesterday = "গতকাল"
+    override val pickDate = "তারিখ বাছুন"
+    override val noteLabel = "নোট (ঐচ্ছিক)"
+    override val notePlaceholder = "যেমন: বাজার, রিকশা ভাড়া, বেতন..."
+    override val saveEntry = "সংরক্ষণ করুন"
+    override val updateEntry = "আপডেট করুন"
+    override val deleteEntry = "মুছুন"
+    override val deleteConfirmTitle = "এন্ট্রিটি মুছে ফেলবেন?"
+    override val deleteConfirmMessage = "এই হিসাবটি স্থায়ীভাবে মুছে ফেলা হবে।"
+    override val cancel = "বাতিল"
+    override val delete = "মুছুন"
+    override val confirm = "নিশ্চিত করুন"
+    override val ledgerGivenLabel = "দিয়েছি (পাওনা)"
+    override val ledgerTakenLabel = "নিয়েছি (দেনা)"
+    override val ledgerGivenDesc = "আপনি পাবেন"
+    override val ledgerTakenDesc = "আপনি দিবেন"
+    override val newLedgerEntryTitle = "নতুন বাকি এন্ট্রি"
+    override val editLedgerEntryTitle = "বাকি এন্ট্রি সম্পাদনা"
+    override val contactNameLabel = "ব্যক্তির নাম"
+    override val contactNamePlaceholder = "যেমন: রহিম ভাই, নুসরাত আপা"
+    override val contactPhoneLabel = "ফোন / পরিচিতি (ঐচ্ছিক)"
+    override val contactPhonePlaceholder = "যেমন: 017XXXXXXXX"
+    override val contactNameRequired = "অনুগ্রহ করে ব্যক্তির নাম লিখুন"
+    override val settlementBadge = "পরিশোধ"
+    override val markSettlement = "পরিশোধ এন্ট্রি"
+    override val noContactsYet = "এখনো কোনো বাকি হিসাব নেই"
+    override val noContactsHint = "বন্ধু বা পরিবারের সাথে দেওয়া-নেওয়া টাকার হিসাব সহজেই রাখুন।"
+    override val ledgerReceivableFilter = "পাওনা"
+    override val ledgerPayableFilter = "দেনা"
+    override val ledgerSettledFilter = "পরিশোধিত"
+    override val deleteContactTitle = "এই ব্যক্তির হিসাব মুছবেন?"
+    override val deleteContactMessage = "এই ব্যক্তির সব বাকি ও লেনদেন স্থায়ীভাবে মুছে যাবে।"
+    override val settingsTitle = "সেটিংস ও ডেটা"
+    override val languageLabel = "ভাষা / Language"
+    override val currencyLabel = "মুদ্রা (Currency)"
+    override val dataManagementSection = "ডেটা ব্যবস্থাপনা"
+    override val clearAllData = "সব ডেটা মুছে ফেলুন"
+    override val clearAllConfirmTitle = "সব হিসাব মুছে ফেলবেন?"
+    override val clearAllConfirmMessage = "আপনার সব আয়-ব্যয় ও বাকি হিসাব মুছে নতুন করে শুরু করার সুযোগ পাবেন।"
+    override val signOut = "সাইন আউট"
+    override val signedInAs = "লগইন করা অ্যাকাউন্ট"
+    override val dataClearedSuccess = "সব হিসাব মুছে ফেলা হয়েছে"
+    override val entrySavedSuccess = "হিসাব সংরক্ষিত হয়েছে"
+    override val entryDeletedSuccess = "হিসাব মুছে ফেলা হয়েছে"
+    override val settlementSavedSuccess = "পরিশোধ সংরক্ষিত হয়েছে"
+    override val retry = "আবার চেষ্টা করুন"
+    override val loadingData = "হিসাব লোড হচ্ছে..."
+    override val errorLoadingTitle = "ডেটা লোড করা যায়নি"
+    override val startDate = "শুরুর তারিখ"
+    override val endDate = "শেষ তারিখ"
+    override val selectCustomDates = "তারিখ সীমা বাছুন"
+    override val apply = "প্রয়োগ করুন"
+    override val totalGiven = "মোট দেওয়া"
+    override val totalTaken = "মোট নেওয়া"
+    override val tapToEditHint = "সম্পাদনা বা মুছতে যেকোনো এন্ট্রিতে ট্যাপ করুন"
+    override val accountSyncSection = "অ্যাকাউন্ট ও ক্লাউড সিঙ্ক"
+    override val cloudSyncActive = "ক্লাউড সিঙ্ক চালু আছে"
+    override val offlineCacheReady = "অফলাইন ক্যাশ প্রস্তুত"
+    override val syncNow = "সিঙ্ক করুন"
+    override val syncing = "সিঙ্ক হচ্ছে..."
+    override val lastSyncedLabel = "সর্বশেষ সিঙ্ক"
+    override val notSyncedYet = "সিঙ্কের জন্য প্রস্তুত"
+    override val syncSuccess = "সব ডেটা ক্লাউডে হালনাগাদ হয়েছে"
+    override val backupSection = "ডেটা ব্যাকআপ ও রিস্টোর"
+    override val exportBackup = "ব্যাকআপ সংরক্ষণ (JSON)"
+    override val exportBackupDesc = "সব আয়-ব্যয় ও বাকি হিসাব ফাইলে সেভ করুন"
+    override val restoreBackup = "ব্যাকআপ থেকে ফিরিয়ে আনুন"
+    override val restoreBackupDesc = "সেভ করা হিসাবখাতা JSON ফাইল ইমপোর্ট করুন"
+    override val backupExportSuccess = "ব্যাকআপ সফলভাবে সংরক্ষিত হয়েছে"
+    override val backupRestoreSuccess = "ব্যাকআপ সফলভাবে রিস্টোর হয়েছে"
+    override val backupInvalidError = "ব্যাকআপ ফাইলটি পড়া যায়নি"
+    override val restoreConfirmTitle = "ব্যাকআপ রিস্টোর করবেন?"
+    override val restoreConfirmSummary = "ব্যাকআপ ফাইলে পাওয়া গেছে:"
+    override val restoreMergeOption = "আগের সাথে যোগ করুন"
+    override val restoreReplaceOption = "সব মুছে প্রতিস্থাপন করুন"
+    override val securitySection = "ডেটা নিরাপত্তা ও প্রাইভেসি"
+    override val securityNotice = "আপনার সব হিসাব গুগল অ্যাকাউন্টের সাথে নিরাপদে সংরক্ষিত এবং অন্য কেউ তা দেখতে বা পরিবর্তন করতে পারবে না।"
+    override val privacySummaryTitle = "প্রাইভেসি ও নিরাপত্তার তথ্য"
+    override val privacySummaryBody = "• শুধুমাত্র আপনার গুগল অ্যাকাউন্ট দিয়েই ডেটা অ্যাক্সেস করা যায়।\n• ফায়ারস্টোর সিকিউরিটি রুলসের মাধ্যমে অন্য কোনো ব্যবহারকারী আপনার হিসাব দেখতে পারে না।\n• ব্যাকআপ ফাইল আপনার পছন্দের ফোল্ডারে নিরাপদে সেভ হয় (কোনো অপ্রয়োজনীয় স্টোরেজ পারমিশন ছাড়াই)।\n• আপনি যেকোনো সময় সব ডেটা মুছে ফেলতে বা অ্যাকাউন্ট ডেটা ডিলিট করতে পারবেন।"
+    override val viewPrivacySummary = "প্রাইভেসি ও নিরাপত্তা তথ্য"
+    override val deleteAccountData = "অ্যাকাউন্ট মুছে ফেলুন"
+    override val deleteAccountConfirmTitle = "অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলবেন?"
+    override val deleteAccountConfirmMessage = "এতে আপনার সাইন-ইন অ্যাকাউন্ট, ক্লাউড প্রোফাইল, লেনদেন ও বাকি হিসাব স্থায়ীভাবে মুছে যাবে। প্রথমে পরিচয় যাচাই করতে হবে। প্রয়োজনে আগে ব্যাকআপ নিন।"
+    override val appVersionLabel = "অ্যাপ ভার্সন"
+    override val ledgerEntriesCountSuffix = "টি বাকি এন্ট্রি"
+    override val transactionsCountSuffix = "টি লেনদেন"
+    override val savingsRateLabel = "সঞ্চয় হার"
+    override val deficitLabel = "ঘাটতি"
+    override val hideBalance = "ব্যালেন্স লুকান"
+    override val showBalance = "ব্যালেন্স দেখুন"
+    override val quickIncome = "আয়"
+    override val quickExpense = "ব্যয়"
+    override val quickDue = "বাকি"
+    override val quickReport = "PNG"
+    override val monthlyBudgetTitle = "মাসিক বাজেট"
+    override val setBudget = "বাজেট দিন"
+    override val editBudget = "পরিবর্তন"
+    override val budgetRemaining = "বাকি"
+    override val budgetOverBy = "বেশি খরচ"
+    override val budgetSafeDaily = "দৈনিক সীমা"
+    override val budgetStatusOnTrack = "স্বাভাবিক"
+    override val budgetStatusWarning = "সীমার কাছাকাছি"
+    override val budgetStatusExceeded = "বাজেট পার"
+    override val budgetNotSetHint = "মাসিক খরচের সীমা সেট করে দৈনিক খরচ ও সতর্কতা দেখুন।"
+    override val budgetDialogTitle = "মাসিক খরচের বাজেট"
+    override val budgetDialogDesc = "প্রতি মাসের খরচের লক্ষ্য নির্ধারণ করুন (বন্ধ করতে ০ লিখুন)।"
+    override val cashflowTrendTitle = "৬ মাসের ক্যাশফ্লো ট্রেন্ড"
+    override val sixMonthOverview = "আয় বনাম ব্যয়"
+    override val walletBalancesTitle = "অ্যাকাউন্ট ব্যালেন্স"
+    override val insightsTitle = "স্মার্ট বিশ্লেষণ"
+    override val dailyAvgSpend = "দৈনিক গড় ব্যয়"
+    override val vsLastMonth = "গত মাসের তুলনায়"
+    override val firstMonthData = "নতুন মাস"
+    override val statementSheetTitle = "স্টেটমেন্ট (PNG)"
+    override val statementPngOnlyBadge = "শুধুমাত্র হাই-রেজোলিউশন PNG ইমেজ ফরম্যাট"
+    override val statementDaily = "দৈনিক"
+    override val statementWeekly = "সাপ্তাহিক"
+    override val statementMonthly = "মাসিক"
+    override val statementDailyTitle = "দৈনিক হিসাব বিবরণী"
+    override val statementWeeklyTitle = "সাপ্তাহিক হিসাব বিবরণী"
+    override val statementMonthlyTitle = "মাসিক হিসাব বিবরণী"
+    override val statementCustomTitle = "নির্দিষ্ট তারিখের বিবরণী"
+    override val statementGenerating = "হাই-রেজোলিউশন PNG তৈরি হচ্ছে..."
+    override val savePng = "PNG সেভ"
+    override val sharePng = "PNG শেয়ার"
+    override val pngExportSuccess = "PNG স্টেটমেন্ট সেভ হয়েছে"
+    override val yearly = "বার্ষিক"
+    override val todaySummaryTitle = "আজকের হিসাব"
+    override val todayEntriesSuffix = "টি আজ"
+    override val accountModeLabel = "অ্যাকাউন্ট ধরন"
+    override val scopePersonal = "ব্যক্তিগত"
+    override val scopeBusiness = "ব্যবসা"
+    override val savingsGoalTitle = "সঞ্চয় লক্ষ্য"
+    override val setSavingsGoal = "লক্ষ্য দিন"
+    override val editSavingsGoal = "পরিবর্তন"
+    override val savingsGoalHint = "সঞ্চয় খাতের এন্ট্রি থেকে জরুরি তহবিল বা লক্ষ্যের অগ্রগতি দেখুন।"
+    override val savingsGoalNameLabel = "লক্ষ্যের নাম"
+    override val savingsGoalNamePlaceholder = "যেমন: জরুরি তহবিল, ল্যাপটপ"
+    override val savingsGoalTargetLabel = "লক্ষ্যমাত্রা"
+    override val savingsGoalReached = "লক্ষ্য পূর্ণ হয়েছে!"
+    override val pinLockTitle = "PIN লক"
+    override val pinLockDesc = "এই ডিভাইসে ৪-অঙ্কের নিরাপদ PIN দিয়ে আপনার হিসাবখাতা সুরক্ষিত রাখুন।"
+    override val pinLockEnabledLabel = "PIN লক চালু আছে"
+    override val pinEnterPrompt = "হিসাবখাতা খুলতে আপনার ৪–৬ অঙ্কের PIN দিন"
+    override val pinIncorrectError = "ভুল PIN। আবার চেষ্টা করুন।"
+    override val setPinTitle = "৪–৬ অঙ্কের PIN সেট করুন"
+    override val setPinDesc = "৪–৬ অঙ্কের PIN বেছে নিন (৬ অঙ্ক ভালো)। Android Keystore দিয়ে PIN যাচাই তথ্য সুরক্ষিত থাকে।"
+    override val newPinLabel = "৪–৬ অঙ্কের PIN"
+    override val confirmPinLabel = "PIN নিশ্চিত করুন"
+    override val pinFormatError = "৪–৬টি সংখ্যা (০–৯) লিখুন"
+    override val pinMismatchError = "PIN দুটি মেলেনি"
+    override val pinEnabledSuccess = "PIN লক চালু হয়েছে"
+    override val pinDisabledSuccess = "PIN লক বন্ধ হয়েছে"
+    override val enablePinButton = "PIN চালু"
+    override val disablePinButton = "বন্ধ করুন"
+    override val changePinButton = "PIN বদলান"
+    override val dailyReminderTitle = "দৈনিক রিমাইন্ডার"
+    override val dailyReminderDesc = "প্রতিদিনের আয়-ব্যয় ও বাকি হিসাব লিখতে রিমাইন্ডার নোটিফিকেশন।"
+    override val reminderTimeLabel = "সময়"
+    override val reminderPermissionDenied = "রিমাইন্ডার চালু করতে নোটিফিকেশন পারমিশন দিন"
+    override val sharePngStatement = "PNG"
+    override val shareReminder = "শেয়ার"
+    override val shareChooserTitle = "বাকি হিসাব শেয়ার করুন"
+    override val appearanceLabel = "থিম (Appearance)"
+    override val themeSystem = "সিস্টেম"
+    override val themeLight = "লাইট"
+    override val themeDark = "ডার্ক"
+    override val quickAmountsLabel = "দ্রুত যোগ"
+    override val daysLeftSuffix = "দিন বাকি"
+    override val privacyPolicyTitle = "প্রাইভেসি পলিসি"
+    override val privacyPolicyLink = "প্রাইভেসি পলিসি"
+    override val privacyLastUpdated = "সর্বশেষ হালনাগাদ: ডিসেম্বর ২০২৬"
+    override val copyPolicyText = "কপি করুন"
+    override val sharePolicyText = "শেয়ার করুন"
+    override val policyCopied = "প্রাইভেসি পলিসি কপি হয়েছে"
+    override val referralTitle = "বন্ধুদের আমন্ত্রণ ও রেফারেল"
+    override val referralSubtitle = "পরিবার ও বন্ধুদের সাথে হিসাবখাতা শেয়ার করুন, যাতে তারাও সহজে আয়-ব্যয় ও বাকি হিসাব রাখতে পারেন।"
+    override val referralMenuLabel = "বন্ধুদের আমন্ত্রণ / রেফারেল"
+    override val referralMenuDesc = "নিজের রেফারেল কোড শেয়ার করুন বা বন্ধুর কোড দিন"
+    override val yourReferralCode = "আপনার ব্যক্তিগত রেফারেল কোড"
+    override val copyCode = "কোড কপি"
+    override val codeCopied = "রেফারেল কোড কপি হয়েছে"
+    override val shareInvite = "আমন্ত্রণ পাঠান"
+    override val inviteChooserTitle = "হিসাবখাতা-তে বন্ধুদের আমন্ত্রণ জানান"
+    override val applyFriendCodeTitle = "বন্ধুর রেফারেল কোড আছে?"
+    override val friendCodePlaceholder = "যেমন: HK-8K4M2P"
+    override val applyCodeButton = "কোড প্রয়োগ করুন"
+    override val referredByLabel = "রেফার করেছেন"
+    override val referralCodeInvalid = "সঠিক রেফারেল কোড লিখুন (৪–২০ অক্ষর বা সংখ্যা)"
+    override val referralOwnCodeError = "নিজের রেফারেল কোড নিজে ব্যবহার করা যাবে না"
+    override val referralAppliedSuccess = "রেফারেল কোড সংরক্ষিত হয়েছে"
+    override val howItWorksTitle = "যেভাবে কাজ করে"
+    override val howItWorksStep1 = "আপনার ইউনিক কোড কপি করে WhatsApp, SMS বা Messenger-এ শেয়ার করুন।"
+    override val howItWorksStep2 = "বন্ধুরা অ্যাপ খুলে সেটিংস → বন্ধুদের আমন্ত্রণ অপশনে কোডটি বসাতে পারবেন।"
+    override val howItWorksStep3 = "কোনো স্প্যাম বা অপ্রয়োজনীয় ট্র্যাকিং ছাড়াই কোডটি শুধু আপনার ডিভাইসে সংরক্ষিত থাকে।"
+    override val appUpdatesSection = "অ্যাপ আপডেট"
+    override val checkForUpdates = "আপডেট যাচাই করুন"
+    override val checkingForUpdates = "যাচাই হচ্ছে..."
+    override val updateNow = "এখনই আপডেট"
+    override val upToDateMessage = "আপনি সর্বশেষ ভার্সন ব্যবহার করছেন"
+    override val updateAvailableMessage = "নতুন সংস্করণ ডাউনলোড ও ইনস্টল করতে এখনই আপডেট করুন।"
+    override val updateInstallingMessage = "ইনস্টল শুরু হচ্ছে… Android অনুমতি চাইলে নিশ্চিত করুন।"
+    override val updateDownloadingMessage = "ডাউনলোড হচ্ছে… শেষ হলেই ইনস্টল শুরু হবে।"
+    override val updateReadyToInstallMessage = "ডাউনলোড শেষ। এগোতে ইনস্টল চাপুন।"
+    override val installUpdate = "ইনস্টল"
+    override val updatePermissionMessage = "আপডেট করতে হিসাবখাতা থেকে ইনস্টলের অনুমতি দিন।"
+    override val updateCancelledMessage = "আপডেট বাতিল করা হয়েছে"
+    override val updateFailedMessage = "আপডেট করা যায়নি। আবার চেষ্টা করুন।"
+}
 
 fun stringsFor(language: AppLanguage): AppStrings =
     if (language == AppLanguage.BN) BnStrings else EnStrings

@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,26 +50,21 @@ import com.example.ui.theme.LocalLedgerColors
 @Composable
 fun PinLockScreen(
     strings: AppStrings,
-    onVerifyPin: (String) -> Boolean,
+    onVerifyPin: suspend (String) -> Boolean,
+    retrySeconds: () -> Long,
     onUnlocked: () -> Unit,
     onSignOut: () -> Unit
 ) {
     var entered by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+
     fun handleDigit(digit: String) {
-        if (entered.length >= 4) return
-        val next = entered + digit
-        entered = next
-        errorMessage = null
-        if (next.length == 4) {
-            if (onVerifyPin(next)) {
-                entered = ""
-                onUnlocked()
-            } else {
-                errorMessage = strings.pinIncorrectError
-                entered = ""
-            }
+        if (!busy && entered.length < 6) {
+            entered += digit
+            errorMessage = null
         }
     }
 
@@ -117,10 +114,10 @@ fun PinLockScreen(
                 )
                 Spacer(Modifier.height(28.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(4) { idx ->
+                    repeat(6) { idx ->
                         val filled = idx < entered.length
                         Box(
                             modifier = Modifier
@@ -173,7 +170,7 @@ fun PinLockScreen(
                                 "" -> Spacer(Modifier.size(72.dp))
                                 "DEL" -> Surface(
                                     onClick = {
-                                        if (entered.isNotEmpty()) {
+                                        if (!busy && entered.isNotEmpty()) {
                                             entered = entered.dropLast(1)
                                             errorMessage = null
                                         }
@@ -219,9 +216,27 @@ fun PinLockScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = !busy && entered.length in 4..6,
+                    onClick = {
+                        val candidate = entered
+                        entered = ""
+                        busy = true
+                        scope.launch {
+                            try {
+                                if (onVerifyPin(candidate)) onUnlocked()
+                                else {
+                                    val wait = retrySeconds()
+                                    errorMessage = if (wait > 0) "${strings.pinIncorrectError} (${wait}s)" else strings.pinIncorrectError
+                                }
+                            } finally { busy = false }
+                        }
+                    },
+                    modifier = Modifier.testTag("pin_unlock_button")
+                ) { Text(strings.confirm) }
                 TextButton(
                     onClick = onSignOut,
+                    enabled = !busy,
                     modifier = Modifier.testTag("pin_sign_out_button")
                 ) {
                     Text(strings.signOut)
@@ -235,14 +250,16 @@ fun PinLockScreen(
 fun SetPinDialog(
     strings: AppStrings,
     onDismiss: () -> Unit,
-    onSavePin: (String) -> Unit
+    onSavePin: suspend (String) -> Boolean
 ) {
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(strings.setPinTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -254,7 +271,7 @@ fun SetPinDialog(
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { raw ->
-                        if (raw.length <= 4 && raw.all { it in '0'..'9' }) {
+                        if (raw.length <= 6 && raw.all { it in '0'..'9' }) {
                             pin = raw
                             errorText = null
                         }
@@ -270,7 +287,7 @@ fun SetPinDialog(
                 OutlinedTextField(
                     value = confirmPin,
                     onValueChange = { raw ->
-                        if (raw.length <= 4 && raw.all { it in '0'..'9' }) {
+                        if (raw.length <= 6 && raw.all { it in '0'..'9' }) {
                             confirmPin = raw
                             errorText = null
                         }
@@ -288,10 +305,11 @@ fun SetPinDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(onClick = onDismiss, enabled = !busy) { Text(strings.cancel) }
         },
         confirmButton = {
             Button(
+                enabled = !busy,
                 onClick = {
                     when {
                         !SecurityLockManager.isValidPinFormat(pin) -> {
@@ -300,7 +318,14 @@ fun SetPinDialog(
                         pin != confirmPin -> {
                             errorText = strings.pinMismatchError
                         }
-                        else -> onSavePin(pin)
+                        else -> {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    if (!onSavePin(pin)) errorText = strings.pinFormatError
+                                } finally { busy = false }
+                            }
+                        }
                     }
                 },
                 modifier = Modifier.testTag("save_pin_button")

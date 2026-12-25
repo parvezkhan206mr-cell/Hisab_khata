@@ -81,7 +81,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.PersonOutline,
                 title = "১. আমরা যে তথ্য সংগ্রহ করি",
-                body = "গুগল সাইন-ইনের মাধ্যমে আপনার নাম, ইমেইল ও ইউনিক অ্যাকাউন্ট আইডি (UID) এবং আপনার নিজে যোগ করা আয়-ব্যয়, বাকি লেনদেন, ভাষা ও মুদ্রা সেটিংস সংরক্ষিত হয়। বিজ্ঞাপন প্রদর্শনের জন্য Google AdMob ডিভাইসের Advertising ID এবং সাধারণ ডিভাইস/ডায়াগনস্টিক তথ্য সংগ্রহ করতে পারে।"
+                body = "গুগল অথবা ইমেইল ও পাসওয়ার্ড দিয়ে সাইন-ইন করলে Firebase Authentication আপনার অ্যাকাউন্ট ও ইউনিক আইডি (UID) পরিচালনা করে; আপনার প্রোফাইল এবং আপনার নিজে যোগ করা আয়-ব্যয়, বাকি লেনদেন, ভাষা ও মুদ্রা সেটিংস সংরক্ষিত হয়। বিজ্ঞাপন প্রদর্শনের জন্য Google AdMob ডিভাইসের Advertising ID এবং সাধারণ ডিভাইস/ডায়াগনস্টিক তথ্য সংগ্রহ করতে পারে।"
             ),
             PolicySection(
                 icon = Icons.Outlined.Storage,
@@ -101,7 +101,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.DeleteSweep,
                 title = "৫. আপনার নিয়ন্ত্রণ ও ডেটা মুছে ফেলা",
-                body = "সেটিংস থেকে যেকোনো সময় আপনি JSON ব্যাকআপ বা PNG স্টেটমেন্ট নিতে পারেন, সব লেনদেন মুছতে পারেন অথবা ক্লাউড অ্যাকাউন্টের সব তথ্য স্থায়ীভাবে ডিলিট করে সাইন আউট করতে পারেন।"
+                body = "সেটিংস থেকে যেকোনো সময় আপনি JSON ব্যাকআপ বা PNG স্টেটমেন্ট নিতে পারেন, সব লেনদেন মুছতে পারেন অথবা পরিচয় যাচাই করে Firebase অ্যাকাউন্ট ও ক্লাউডের সব হিসাব স্থায়ীভাবে মুছে ফেলতে পারেন। আগে এক্সপোর্ট করা ফাইল স্বয়ংক্রিয়ভাবে মুছবে না।"
             ),
             PolicySection(
                 icon = Icons.Outlined.ChildCare,
@@ -119,7 +119,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.PersonOutline,
                 title = "1. Information We Collect",
-                body = "When you sign in with Google, we store your display name, email address, and unique account ID (UID) along with the transactions, loans/due ledger entries, language, and currency preferences you choose to enter. Theme, budget target, privacy mask, and any applied referral code remain stored locally on your device. To serve ads, Google Mobile Ads (AdMob) may collect device Advertising ID and basic diagnostic data."
+                body = "When you sign in with Google or email/password, Firebase Authentication manages your sign-in identity and UID; the app stores your profile along with the transactions, loans/due ledger entries, language, and currency preferences you choose to enter. Theme, budget target, privacy mask, and any applied referral code remain stored locally on your device. To serve ads, Google Mobile Ads (AdMob) may collect device Advertising ID and basic diagnostic data."
             ),
             PolicySection(
                 icon = Icons.Outlined.Storage,
@@ -139,7 +139,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.DeleteSweep,
                 title = "5. Your Rights & Data Deletion",
-                body = "You have full control over your data. From Settings, you can export your records (JSON or PNG statement), clear all transactions and ledger entries, or permanently delete your cloud profile and all stored records and sign out immediately."
+                body = "You have full control over your data. From Settings, you can export your records (JSON or PNG statement), clear all transactions and ledger entries, or request permanent deletion of your Firebase sign-in account, cloud profile and stored ledger records after identity verification. Exported files are not deleted automatically."
             ),
             PolicySection(
                 icon = Icons.Outlined.ChildCare,

@@ -4,179 +4,246 @@ import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.net.Uri
-import android.os.Environment
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.util.Log
-import androidx.core.content.FileProvider
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.IntentSenderRequest
+import androidx.core.content.IntentCompat
+import com.example.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import kotlinx.coroutines.launch
 import java.io.File
 
 private const val TAG = "GitHubInAppUpdate"
-private const val RELEASE_API = "https://api.github.com/repos/parvezkhan206mr-cell/Hisab_khata/releases/latest"
+private const val VERSION = "approved_version"
+private const val DOWNLOAD = "download_id"
+private const val SESSION = "session_id"
+private const val ASKED = "permission_requested"
 
 enum class UpdateFeedbackEvent {
-    UP_TO_DATE, UPDATE_AVAILABLE, UPDATE_READY_TO_INSTALL,
-    PLAY_STORE_UNAVAILABLE, UPDATE_CANCELLED, UPDATE_FAILED
+    UP_TO_DATE, UPDATE_AVAILABLE, PERMISSION_NEEDED, UPDATE_CANCELLED, UPDATE_FAILED
 }
 
 data class InAppUpdateUiState(
     val isChecking: Boolean = false,
     val updateAvailable: Boolean = false,
-    val availableVersionCode: Int? = null,
     val isDownloading: Boolean = false,
-    val downloadProgress: Float? = null,
+    val isInstalling: Boolean = false,
     val isDownloadedReadyToInstall: Boolean = false,
     val lastFeedback: UpdateFeedbackEvent? = null,
     val feedbackToken: Long = 0L
 )
 
-class InAppUpdateController(context: Context) {
-    private val appContext = context.applicationContext
-    private val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    private var latestApkUrl: String? = null
-    private var downloadId: Long? = null
-    private var listenerRegistered = false
-    private val _state = MutableStateFlow(InAppUpdateUiState())
-    val state: StateFlow<InAppUpdateUiState> = _state.asStateFlow()
+class UpdateDownloadReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+        val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+        if (id <= 0) return
+        val result = goAsync()
+        InAppUpdateController.get(context).downloadCompleted(id) { result.finish() }
+    }
+}
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
-            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-            if (id != downloadId) return
-            val query = DownloadManager.Query().setFilterById(id)
-            downloadManager.query(query).use { cursor ->
-                if (!cursor.moveToFirst()) return
-                val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    _state.update { it.copy(isDownloading = false, downloadProgress = 1f, isDownloadedReadyToInstall = true, lastFeedback = UpdateFeedbackEvent.UPDATE_READY_TO_INSTALL, feedbackToken = System.nanoTime()) }
-                    installDownloadedApk()
-                } else {
-                    _state.update { it.copy(isDownloading = false, lastFeedback = UpdateFeedbackEvent.UPDATE_FAILED, feedbackToken = System.nanoTime()) }
-                }
-            }
-        }
+class UpdateResultReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val result = goAsync()
+        InAppUpdateController.get(context).installResult(intent) { result.finish() }
+    }
+}
+
+// One process-wide queue serializes download broadcasts, activity resumes and installer results.
+// Only a tap on Update can create an approved version. No URL is accepted from an intent.
+class InAppUpdateController private constructor(private val app: Context) {
+    companion object {
+        private var instance: InAppUpdateController? = null
+        @Synchronized fun get(context: Context): InAppUpdateController =
+            instance ?: InAppUpdateController(context.applicationContext).also { instance = it }
     }
 
-    fun registerListener() {
-        if (listenerRegistered) return
-        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= 33) appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            else @Suppress("DEPRECATION") appContext.registerReceiver(receiver, filter)
-            listenerRegistered = true
-        }.onFailure { Log.w(TAG, "Receiver registration failed", it) }
-    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val prefs = app.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
+    private val downloads by lazy { app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager }
+    private val apk get() = File(app.cacheDir, "hisabkhata-update.apk")
+    private val downloadId get() = prefs.getLong(DOWNLOAD, -1L)
+    private val sessionId get() = prefs.getInt(SESSION, -1)
+    private var runningSession = -1
+    private var available: UpdatePackage? = null
+    private val ui = MutableStateFlow(InAppUpdateUiState())
+    val state = ui.asStateFlow()
+    private val prompt = MutableStateFlow<Intent?>(null)
+    val pendingPrompt = prompt.asStateFlow()
 
-    fun unregisterListener() {
-        if (listenerRegistered) {
-            runCatching { appContext.unregisterReceiver(receiver) }
-            listenerRegistered = false
-        }
-    }
+    fun clearFeedback() = ui.update { it.copy(lastFeedback = null) }
 
-    fun checkForUpdates(
-        manualCheck: Boolean,
-        autoStartImmediate: Boolean = false,
-        launcher: ActivityResultLauncher<IntentSenderRequest>? = null
-    ) {
-        if (_state.value.isChecking) return
-        _state.update { it.copy(isChecking = true) }
-        Thread {
-            try {
-                val connection = (URL(RELEASE_API).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12000
-                    readTimeout = 12000
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "HisabKhata-Android")
-                }
-                val release = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-                connection.disconnect()
-                val assets = release.getJSONArray("assets")
-                var apk: String? = null
-                for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    if (asset.optString("name").endsWith(".apk", true)) {
-                        apk = asset.optString("browser_download_url").takeIf { it.startsWith("https://") }
-                        if (apk != null) break
-                    }
-                }
-                val tag = release.optString("tag_name").removePrefix("v").removeSuffix("-build")
-                val current = appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName.orEmpty()
-                if (apk.isNullOrBlank()) {
-                    _state.update { it.copy(isChecking = false, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UPDATE_FAILED else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
-                } else if (tag == current || tag.isBlank()) {
-                    _state.update { it.copy(isChecking = false, updateAvailable = false, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UP_TO_DATE else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
-                } else {
-                    latestApkUrl = apk
-                    _state.update { it.copy(isChecking = false, updateAvailable = true, availableVersionCode = null, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UPDATE_AVAILABLE else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
-                }
+    fun checkForUpdates(manualCheck: Boolean) {
+        if (ui.value.isChecking) return
+        scope.launch {
+            if (prefs.contains(VERSION)) return@launch
+            ui.value = InAppUpdateUiState(isChecking = true)
+            val feedback = try {
+                available = latestUpdate()
+                if (available == null) UpdateFeedbackEvent.UP_TO_DATE else UpdateFeedbackEvent.UPDATE_AVAILABLE
             } catch (error: Exception) {
-                Log.w(TAG, "GitHub release check failed", error)
-                _state.update { it.copy(isChecking = false, lastFeedback = if (manualCheck) UpdateFeedbackEvent.UPDATE_FAILED else it.lastFeedback, feedbackToken = if (manualCheck) System.nanoTime() else it.feedbackToken) }
+                Log.w(TAG, "Release check failed", error)
+                UpdateFeedbackEvent.UPDATE_FAILED
             }
-        }.start()
+            idle(if (manualCheck) feedback else null)
+        }
     }
 
-    fun startAvailableUpdate(launcher: ActivityResultLauncher<IntentSenderRequest>) {
-        val url = latestApkUrl
-        if (url.isNullOrBlank()) {
-            checkForUpdates(manualCheck = true)
+    fun startAvailableUpdate() = enqueue {
+        if (prefs.contains(VERSION)) {
+            if (ui.value.isDownloadedReadyToInstall) continueUpdate(retry = true)
+            return@enqueue
+        }
+        val update = available ?: return@enqueue
+        ui.value = InAppUpdateUiState(isDownloading = true)
+        apk.delete()
+        val request = DownloadManager.Request(Uri.parse(update.url))
+            .setTitle("HisabKhata")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+        val id = downloads.enqueue(request)
+        check(id > 0)
+        check(prefs.edit().clear().putString(VERSION, update.version).putLong(DOWNLOAD, id).commit())
+    }
+
+    fun onResume() = enqueue { continueUpdate() }
+
+    fun downloadCompleted(id: Long, done: () -> Unit) = enqueue(done) {
+        // The public broadcast is a wake-up only. Re-query our persisted DownloadManager row.
+        if (id == downloadId) continueUpdate()
+    }
+
+    private fun continueUpdate(retry: Boolean = false) {
+        val version = prefs.getString(VERSION, null) ?: return
+        if (!newerVersion(version, BuildConfig.VERSION_NAME)) {
+            finish(null)
             return
         }
-        runCatching {
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle("HisabKhata update")
-                .setDescription("Downloading the latest APK")
-                .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(appContext, Environment.DIRECTORY_DOWNLOADS, "hisabkhata-update.apk")
-            downloadId = downloadManager.enqueue(request)
-            _state.update { it.copy(isDownloading = true, downloadProgress = null, lastFeedback = null) }
-        }.onFailure {
-            Log.w(TAG, "APK download could not start", it)
-            _state.update { it.copy(isDownloading = false, lastFeedback = UpdateFeedbackEvent.UPDATE_FAILED, feedbackToken = System.nanoTime()) }
-        }
-    }
-
-    fun completeFlexibleUpdate() = installDownloadedApk()
-
-    private fun installDownloadedApk() {
-        val id = downloadId ?: return
-        val query = DownloadManager.Query().setFilterById(id)
-        downloadManager.query(query).use { cursor ->
-            if (!cursor.moveToFirst()) return
-            val uriString = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
-            val file = File(Uri.parse(uriString).path ?: return)
-            if (!file.exists()) return
-            if (android.os.Build.VERSION.SDK_INT >= 26 && !appContext.packageManager.canRequestPackageInstalls()) {
-                val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${appContext.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                appContext.startActivity(settings)
+        val session = sessionId
+        if (session >= 0) {
+            if (runningSession == session) return
+            // An installer dialog may outlive our process. Never replay a cancelled
+            // confirmation automatically. A fresh tap can retry from the private APK.
+            if (!retry) {
+                ready(null)
                 return
             }
-            val contentUri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
-            val install = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            appContext.startActivity(install)
+            runCatching { app.packageManager.packageInstaller.abandonSession(session) }
+            check(prefs.edit().remove(SESSION).commit())
+        }
+        if (downloadId > 0 && !stageDownload(downloadId)) return
+        if (prompt.value != null) return
+        ui.value = InAppUpdateUiState(isInstalling = true)
+        verifyUpdate(app, apk, version)
+        if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+            if (!retry && prefs.getBoolean(ASKED, false)) {
+                ready(UpdateFeedbackEvent.PERMISSION_NEEDED)
+                return
+            }
+            check(prefs.edit().putBoolean(ASKED, true).commit())
+            prompt.value = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+            return
+        }
+        commitUpdate(app, apk) { id ->
+            check(prefs.edit().putInt(SESSION, id).commit())
+            runningSession = id
         }
     }
 
-    fun onUpdateFlowResult(resultCode: Int) {
-        if (resultCode != android.app.Activity.RESULT_OK) {
-            _state.update { it.copy(isDownloading = false, lastFeedback = UpdateFeedbackEvent.UPDATE_CANCELLED, feedbackToken = System.nanoTime()) }
+    private fun stageDownload(id: Long): Boolean {
+        val status = downloads.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            check(cursor.moveToFirst())
+            cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+        }
+        check(status != DownloadManager.STATUS_FAILED)
+        if (status != DownloadManager.STATUS_SUCCESSFUL) {
+            ui.value = InAppUpdateUiState(isDownloading = true)
+            return false
+        }
+        ParcelFileDescriptor.AutoCloseInputStream(downloads.openDownloadedFile(id)).use { input ->
+            apk.outputStream().use { output ->
+                val buffer = ByteArray(65536)
+                var size = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n == -1) break
+                    size += n
+                    check(size <= MAX_APK_SIZE)
+                    output.write(buffer, 0, n)
+                }
+            }
+        }
+        check(prefs.edit().remove(DOWNLOAD).commit())
+        runCatching { downloads.remove(id) }
+        return true
+    }
+
+    fun installResult(intent: Intent, done: () -> Unit) = enqueue(done) {
+        val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        if (id < 0 || id != sessionId) return@enqueue
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                runningSession = id
+                ui.value = InAppUpdateUiState(isInstalling = true)
+                prompt.value = requireNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java))
+            }
+            PackageInstaller.STATUS_SUCCESS -> finish(null)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> finish(UpdateFeedbackEvent.UPDATE_CANCELLED)
+            else -> finish(UpdateFeedbackEvent.UPDATE_FAILED)
         }
     }
 
-    fun clearFeedback() { _state.update { it.copy(lastFeedback = null) } }
+    // Consume once, only from a resumed Activity, including after the app was backgrounded.
+    fun launchPrompt(intent: Intent, launch: (Intent) -> Unit) {
+        if (!prompt.compareAndSet(intent, null)) return
+        try {
+            launch(intent)
+        } catch (error: Exception) {
+            Log.w(TAG, "Android install prompt unavailable", error)
+            enqueue { finish(UpdateFeedbackEvent.UPDATE_FAILED) }
+        }
+    }
+
+    private fun ready(event: UpdateFeedbackEvent?) {
+        ui.value = InAppUpdateUiState(isDownloadedReadyToInstall = true, lastFeedback = event, feedbackToken = System.nanoTime())
+    }
+
+    private fun idle(event: UpdateFeedbackEvent?) {
+        ui.value = InAppUpdateUiState(updateAvailable = available != null, lastFeedback = event, feedbackToken = System.nanoTime())
+    }
+
+    private fun finish(event: UpdateFeedbackEvent?) {
+        val download = downloadId
+        val session = sessionId
+        if (download > 0) runCatching { downloads.remove(download) }
+        if (session >= 0 && event != null) runCatching { app.packageManager.packageInstaller.abandonSession(session) }
+        if (event == null) available = null
+        prefs.edit().clear().commit()
+        runningSession = -1
+        prompt.value = null
+        apk.delete()
+        idle(event)
+    }
+
+    private fun enqueue(done: () -> Unit = {}, action: () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not complete app update", error)
+                finish(UpdateFeedbackEvent.UPDATE_FAILED)
+            } finally {
+                done()
+            }
+        }
+    }
 }

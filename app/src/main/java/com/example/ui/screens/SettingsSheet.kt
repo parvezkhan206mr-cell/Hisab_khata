@@ -115,7 +115,6 @@ fun SettingsSheet(
     onOpenPrivacyPolicy: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onStartUpdate: () -> Unit,
-    onInstallDownloadedUpdate: () -> Unit,
     onSyncNow: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
@@ -861,6 +860,7 @@ fun SettingsSheet(
                                 )
                                 Text(
                                     text = when {
+                                        updateState.isInstalling -> strings.updateInstallingMessage
                                         updateState.isDownloadedReadyToInstall -> strings.updateReadyToInstallMessage
                                         updateState.isDownloading -> strings.updateDownloadingMessage
                                         updateState.updateAvailable -> strings.updateAvailableMessage
@@ -875,12 +875,11 @@ fun SettingsSheet(
                         FilledTonalButton(
                             onClick = {
                                 when {
-                                    updateState.isDownloadedReadyToInstall -> onInstallDownloadedUpdate()
-                                    updateState.updateAvailable -> onStartUpdate()
+                                    updateState.isDownloadedReadyToInstall || updateState.updateAvailable -> onStartUpdate()
                                     else -> onCheckForUpdates()
                                 }
                             },
-                            enabled = !updateState.isChecking && !updateState.isDownloading,
+                            enabled = !updateState.isChecking && !updateState.isDownloading && !updateState.isInstalling,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.testTag("check_updates_button")
                         ) {
@@ -894,7 +893,8 @@ fun SettingsSheet(
                             } else {
                                 Text(
                                     text = when {
-                                        updateState.isDownloadedReadyToInstall -> strings.restartToInstall
+                                        updateState.isDownloading || updateState.isInstalling -> strings.updateNow
+                                        updateState.isDownloadedReadyToInstall -> strings.installUpdate
                                         updateState.updateAvailable -> strings.updateNow
                                         else -> strings.checkForUpdates
                                     },
@@ -904,16 +904,8 @@ fun SettingsSheet(
                         }
                     }
 
-                    if (updateState.isDownloading) {
-                        val progress = updateState.downloadProgress
-                        if (progress != null) {
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
+                    if (updateState.isDownloading || updateState.isInstalling) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
             }

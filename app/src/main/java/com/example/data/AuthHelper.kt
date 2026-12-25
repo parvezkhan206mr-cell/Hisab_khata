@@ -11,31 +11,28 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
-
-private const val AUTH_TAG = "Auth"
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
-    }
+    val listener = FirebaseAuth.AuthStateListener { auth -> trySend(auth.currentUser) }
     addAuthStateListener(listener)
     awaitClose { removeAuthStateListener(listener) }
 }
@@ -46,53 +43,16 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-fun attemptAutoSignIn(
-    context: Context,
-    credentialManager: CredentialManager,
-    onAuthSuccess: () -> Unit,
-    onUnauthenticated: () -> Unit,
-    scope: CoroutineScope
-) {
-    if (Firebase.auth.currentUser != null) {
-        onAuthSuccess()
-        return
-    }
-    val activity = context.findActivity() ?: run {
-        onUnauthenticated()
-        return
-    }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onUnauthenticated()
-        return
-    }
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(true)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
-        .build()
+private suspend fun googleCredential(context: Context, manager: CredentialManager): AuthCredential {
+    val activity = checkNotNull(context.findActivity())
+    val clientId = context.getString(R.string.default_web_client_id)
     val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
+        .addCredentialOption(GetSignInWithGoogleOption.Builder(serverClientId = clientId).build())
         .build()
-    scope.launch {
-        try {
-            val cred = credentialManager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
-            } else {
-                onUnauthenticated()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: NoCredentialException) {
-            onUnauthenticated()
-        } catch (_: Exception) {
-            onUnauthenticated()
-        }
-    }
+    val credential = manager.getCredential(activity, request).credential
+    check(credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+    val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+    return GoogleAuthProvider.getCredential(token, null)
 }
 
 fun onGoogleSignInClicked(
@@ -103,69 +63,55 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val activity = context.findActivity() ?: run {
-        onAuthError("Unable to launch Google Sign-In without an Activity context")
-        return
-    }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing")
-        return
-    }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
-        .build()
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
-            } else {
-                onAuthError("Unexpected credential type")
-            }
-        } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            val msg = e.message.orEmpty()
-            val looksLikeConfigError = msg.contains("28444") ||
-                msg.contains("developer console", ignoreCase = true) ||
-                msg.contains("misconfig", ignoreCase = true) ||
-                msg.contains("sha", ignoreCase = true)
-            if (looksLikeConfigError) {
-                onAuthError("Google Sign-In configuration error (check Firebase SHA-1): $msg")
-            } else {
-                onAuthCancelled()
-            }
-        } catch (e: NoCredentialException) {
-            Log.w(AUTH_TAG, "No Google credentials available: ${e.message}", e)
-            onAuthError("No Google account found on this device or app SHA-1 is not registered in Firebase.")
+            Firebase.auth.signInWithCredential(googleCredential(context, credentialManager)).await()
+            onAuthSuccess()
+        } catch (_: GetCredentialCancellationException) {
+            onAuthCancelled()
+        } catch (_: NoCredentialException) {
+            onAuthError("No Google account available. Check your device account and Firebase configuration.")
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed")
+        } catch (_: Exception) {
+            onAuthError("Google sign-in failed. Check your connection and app configuration, then try again.")
         }
     }
 }
 
-fun signOut(
-    credentialManager: CredentialManager,
-    scope: CoroutineScope,
-    onSignOutComplete: () -> Unit = {}
+/** Fresh proof of identity without signing into a different account. */
+suspend fun reauthenticateForDeletion(
+    user: FirebaseUser,
+    context: Context,
+    manager: CredentialManager,
+    password: String?
 ) {
-    scope.launch {
-        withContext(NonCancellable) {
-            try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
-            } catch (e: Exception) {
-                Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
-            } finally {
-                Firebase.auth.signOut()
-                onSignOutComplete()
-            }
-        }
+    val credential = if (password != null) {
+        EmailAuthProvider.getCredential(checkNotNull(user.email), password)
+    } else googleCredential(context, manager)
+    check(Firebase.auth.currentUser?.uid == user.uid)
+    user.reauthenticate(credential).await()
+    check(Firebase.auth.currentUser?.uid == user.uid)
+}
+
+/** Preserve offline writes: do not sign out or clear the cache if sync cannot finish. */
+suspend fun awaitPendingWrites(db: FirebaseFirestore): Boolean =
+    withTimeoutOrNull(15_000L) {
+        db.waitForPendingWrites().await()
+        true
+    } == true
+
+suspend fun clearFirestoreCache(db: FirebaseFirestore) {
+    db.terminate().await()
+    db.clearPersistence().await()
+}
+
+suspend fun clearCredentialState(manager: CredentialManager) {
+    try {
+        manager.clearCredentialState(ClearCredentialStateRequest())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        Log.w("Auth", "Unable to clear credential provider state")
     }
 }

@@ -36,7 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +55,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
 import com.example.i18n.stringsFor
 import com.example.model.AppLanguage
@@ -66,7 +64,8 @@ import com.google.firebase.auth.FirebaseAuth
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    initialMessage: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -74,7 +73,7 @@ fun AuthScreen(
 
     var language by remember { mutableStateOf(AppLanguage.EN) }
     var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf(initialMessage) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -88,16 +87,6 @@ fun AuthScreen(
             language = language,
             strings = strings,
             onDismiss = { showPrivacySheet = false }
-        )
-    }
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope
         )
     }
 
@@ -258,9 +247,10 @@ fun AuthScreen(
                             task.addOnCompleteListener { result ->
                                 isLoading = false
                                 if (result.isSuccessful) {
+                                    password = ""
                                     onAuthSuccess()
                                 } else {
-                                    errorMessage = result.exception?.localizedMessage ?: "Email authentication failed."
+                                    errorMessage = "Email authentication failed. Check your credentials or try again later."
                                 }
                             }
                         }
@@ -292,10 +282,10 @@ fun AuthScreen(
                                     FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim())
                                         .addOnCompleteListener { result ->
                                             isLoading = false
-                                            errorMessage = if (result.isSuccessful) {
-                                                "Password reset email sent."
+                                            errorMessage = if (result.isSuccessful || result.exception is com.google.firebase.auth.FirebaseAuthInvalidUserException) {
+                                                "If an account exists for this address, a reset email will be sent."
                                             } else {
-                                                result.exception?.localizedMessage ?: "Could not send reset email."
+                                                "Could not request a reset. Check the email address and connection, then try again."
                                             }
                                         }
                                 }
@@ -322,6 +312,7 @@ fun AuthScreen(
                             credentialManager = credentialManager,
                             onAuthSuccess = {
                                 isLoading = false
+                                password = ""
                                 onAuthSuccess()
                             },
                             onAuthError = { msg ->

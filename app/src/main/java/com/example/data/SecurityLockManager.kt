@@ -1,35 +1,45 @@
 package com.example.data
 
+import android.os.Build
 import android.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
-/**
- * Cryptographic helper for optional app PIN lock.
- * Stores only a random 16-byte salt and SHA-256 digest — never a plaintext PIN.
- */
+/** Versioned PIN derivation; legacy verifiers are accepted only for migration. */
 object SecurityLockManager {
-    private const val SALT_BYTES = 16
-    private const val MIN_PIN_LENGTH = 4
-    private const val MAX_PIN_LENGTH = 6
-    private const val HASH_ITERATIONS = 5000
-
     fun isValidPinFormat(pin: String): Boolean =
-        pin.length in MIN_PIN_LENGTH..MAX_PIN_LENGTH && pin.all { it in '0'..'9' }
+        pin.length in 4..6 && pin.all { it in '0'..'9' }
 
-    fun generateSaltBase64(): String {
-        val bytes = ByteArray(SALT_BYTES)
-        SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
-    }
+    fun generateSaltBase64(): String =
+        Base64.encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP)
 
     fun hashPin(pin: String, saltBase64: String): String {
+        val algorithm = if (Build.VERSION.SDK_INT >= 26) "sha256" else "sha1"
+        return "v2:$algorithm:" + derive(pin, saltBase64, algorithm)
+    }
+
+    private fun derive(pin: String, salt: String, algorithm: String): String {
+        val (name, iterations) = when (algorithm) {
+            "sha256" -> "PBKDF2WithHmacSHA256" to 600_000
+            "sha1" -> "PBKDF2WithHmacSHA1" to 1_300_000
+            else -> error("Unknown PIN verifier")
+        }
+        val spec = PBEKeySpec(pin.toCharArray(), Base64.decode(salt, Base64.NO_WRAP), iterations, 256)
+        return try {
+            Base64.encodeToString(SecretKeyFactory.getInstance(name).generateSecret(spec).encoded, Base64.NO_WRAP)
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun legacyHash(pin: String, saltBase64: String): String {
         val salt = Base64.decode(saltBase64, Base64.NO_WRAP)
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(salt)
         var current = digest.digest(pin.toByteArray(Charsets.UTF_8))
-        repeat(HASH_ITERATIONS - 1) {
-            digest.reset()
+        repeat(4999) {
             digest.update(salt)
             current = digest.digest(current)
         }
@@ -37,20 +47,17 @@ object SecurityLockManager {
     }
 
     fun verifyPin(candidatePin: String, storedHashBase64: String, storedSaltBase64: String): Boolean {
-        if (storedHashBase64.isBlank() || storedSaltBase64.isBlank()) return false
-        if (!isValidPinFormat(candidatePin)) return false
-        val computed = hashPin(candidatePin, storedSaltBase64)
-        return constantTimeEquals(computed, storedHashBase64)
+        if (!isValidPinFormat(candidatePin) || storedHashBase64.isBlank() || storedSaltBase64.isBlank()) return false
+        return try {
+            val parts = storedHashBase64.split(":")
+            val computed = if (parts.size == 1) legacyHash(candidatePin, storedSaltBase64)
+                else if (parts.size == 3 && parts[0] == "v2") "v2:${parts[1]}:" + derive(candidatePin, storedSaltBase64, parts[1])
+                else return false
+            MessageDigest.isEqual(computed.toByteArray(Charsets.UTF_8), storedHashBase64.toByteArray(Charsets.UTF_8))
+        } catch (_: Exception) { false }
     }
 
-    private fun constantTimeEquals(a: String, b: String): Boolean {
-        val ab = a.toByteArray(Charsets.UTF_8)
-        val bb = b.toByteArray(Charsets.UTF_8)
-        if (ab.size != bb.size) return false
-        var diff = 0
-        for (i in ab.indices) {
-            diff = diff or (ab[i].toInt() xor bb[i].toInt())
-        }
-        return diff == 0
-    }
+    /** No delay for the first four failures, then exponentially increasing delays capped at one hour. */
+    fun retryDelayMillis(failures: Int): Long =
+        if (failures < 5) 0 else (30_000L shl (failures - 5).coerceIn(0, 7)).coerceAtMost(3_600_000L)
 }
