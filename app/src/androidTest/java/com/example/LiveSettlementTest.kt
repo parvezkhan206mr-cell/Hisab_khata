@@ -60,10 +60,17 @@ class LiveSettlementTest {
         val db = FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
         check(db.firestoreSettings.host == "firestore.googleapis.com")
         val repo = FinanceRepository(context)
-        stage = "registration"
-        val result = auth.createUserWithEmailAndPassword(
-            "hisab-qa-${UUID.randomUUID()}@example.com", "Q7!a${UUID.randomUUID()}"
-        ).await()
+        stage = "anonymous-registration"
+        val result = try {
+            auth.signInAnonymously().await()
+        } catch (e: FirebaseAuthException) {
+            if (e.errorCode != "ERROR_OPERATION_NOT_ALLOWED") throw e
+            report("SKIP anonymous sign-in disabled")
+            stage = "email-registration"
+            auth.createUserWithEmailAndPassword(
+                "hisab-qa-${UUID.randomUUID()}@example.com", "Q7!a${UUID.randomUUID()}"
+            ).await()
+        }
         val user = checkNotNull(result.user)
         check(result.additionalUserInfo?.isNewUser == true)
         val uid = user.uid

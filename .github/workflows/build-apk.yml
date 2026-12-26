@@ -99,7 +99,7 @@ jobs:
           steps.firebase_config.outputs.configured == 'true' &&
           github.event_name == 'pull_request' && github.event.number == 2 &&
           github.event.action == 'synchronize' &&
-          github.event.before == '3ac0a1b69c7158acd03fcc6444ce028d198158b0'
+          github.event.before == '3c525e6c7b1c6801a6e850cc71f8e03609a5eb81'
         timeout-minutes: 12
         env:
           API_LEVEL: 34
