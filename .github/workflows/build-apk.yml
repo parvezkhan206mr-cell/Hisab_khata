@@ -12,58 +12,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  settlement-emulator:
-    name: Verify Android settlements against isolated Firebase emulators
-    if: >-
-      github.event_name == 'pull_request' && github.event.number == 2 &&
-      github.event.action == 'synchronize' &&
-      github.event.before == '05b1ae55f5f77031691db7dbed06d03462e95bfc'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Prepare demo project and test-only emulator binaries
-        run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          from scripts.prepare_firebase_config import fixture
-          config = fixture()
-          config["project_info"]["project_id"] = "demo-hisabkhata"
-          Path("app/google-services.json").write_text(json.dumps(config))
-          path = Path("firebase.json")
-          demo = json.loads(path.read_text())
-          demo.pop("auth", None)
-          demo["emulators"]["auth"] = {"port":9099, "host":"127.0.0.1"}
-          path.write_text(json.dumps(demo))
-          PY
-          mkdir -p app/src/debug/res/xml
-          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:networkSecurityConfig="@xml/local_auth" /></manifest>' > app/src/debug/AndroidManifest.xml
-          echo '<network-security-config><domain-config cleartextTrafficPermitted="true"><domain>10.0.2.2</domain></domain-config></network-security-config>' > app/src/debug/res/xml/local_auth.xml
-          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Emulator"
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
-      - name: Verify ledger and cash round trip with local Auth and Firestore
-        env:
-          API_LEVEL: 34
-        run: |
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod g+rw /dev/kvm
-          npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-hisabkhata \
-            'bash scripts/test_android_startup.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk emulator'
-
   build:
     runs-on: ubuntu-latest
     outputs:
@@ -145,6 +93,21 @@ jobs:
               echo "::warning::Debug keystore SHA-1 ($SHA1_CLEAN) is not listed in app/google-services.json. Google Sign-In will fail until registered."
             fi
           fi
+
+      - name: Verify live business settlements with a disposable Firebase user
+        if: >-
+          steps.firebase_config.outputs.configured == 'true' &&
+          github.event_name == 'pull_request' && github.event.number == 2 &&
+          github.event.action == 'synchronize' &&
+          github.event.before == 'b721b37b014b23553b6f55729bd8001f5cd46d8e'
+        timeout-minutes: 12
+        env:
+          API_LEVEL: 34
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          bash scripts/test_android_startup.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk disposable
 
       - name: Run Unit Tests
         env:

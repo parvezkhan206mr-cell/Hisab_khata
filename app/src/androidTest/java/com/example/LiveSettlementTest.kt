@@ -20,6 +20,8 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.QuerySnapshot
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -47,7 +49,8 @@ class LiveSettlementTest {
             try {
                 runScenario(target == "emulator")
             } catch (e: Throwable) {
-                report("FAIL $stage ${code(e)}")
+                val line = e.stackTrace.firstOrNull { it.fileName == "LiveSettlementTest.kt" }?.lineNumber
+                report("FAIL $stage ${code(e)} line=$line")
                 throw AssertionError("Live check failed at $stage")
             }
         }
@@ -75,13 +78,10 @@ class LiveSettlementTest {
             report("PASS live Firebase selected")
         }
         val repo = FinanceRepository(context)
-        stage = "anonymous-registration"
-        val result = try {
+        stage = "registration"
+        val result = if (emulator) {
             auth.signInAnonymously().await()
-        } catch (e: FirebaseAuthException) {
-            if (e.errorCode !in setOf("ERROR_OPERATION_NOT_ALLOWED", "ERROR_ADMIN_RESTRICTED_OPERATION")) throw e
-            report("SKIP anonymous sign-in disabled")
-            stage = "email-registration"
+        } else {
             auth.createUserWithEmailAndPassword(
                 "hisab-qa-${UUID.randomUUID()}@example.com", "Q7!a${UUID.randomUUID()}"
             ).await()
@@ -117,10 +117,22 @@ class LiveSettlementTest {
                     }
                     return (value as UiState.Success).data
                 }
+                // An active snapshot listener may still be waiting for its server watch to
+                // acknowledge the commit even after the write task itself completes.
+                suspend fun confirmed(collection: CollectionReference, name: String): QuerySnapshot {
+                    for (attempt in 1..40) {
+                        val snapshot = collection.get(Source.SERVER).await()
+                        check(!snapshot.metadata.isFromCache)
+                        if (!snapshot.metadata.hasPendingWrites()) return snapshot
+                        if (attempt == 1) report("WAIT $stage $name pending writes")
+                        delay(200)
+                    }
+                    error("Unconfirmed write")
+                }
                 suspend fun verify(count: Int, due: Double, owed: Double, balance: Double): List<LedgerEntryDoc> {
-                    val rows = ledger.get(Source.SERVER).await()
-                    val tx = cash.get(Source.SERVER).await()
-                    check(listOf(rows, tx).all { !it.metadata.isFromCache && !it.metadata.hasPendingWrites() })
+                    db.waitForPendingWrites().await()
+                    val rows = confirmed(ledger, "ledger")
+                    val tx = confirmed(cash, "cash")
                     check(rows.size() == 2 + count && tx.size() == count)
                     check((rows.documents + tx.documents).all {
                         it.getString("userId") == uid && it.getString("scope") == "BUSINESS" &&
@@ -139,6 +151,19 @@ class LiveSettlementTest {
                         check(entry.getTimestamp("createdAt") == payment.getTimestamp("createdAt"))
                         check(entry.getTimestamp("updatedAt") == payment.getTimestamp("updatedAt"))
                     }
+                    // Read both halves independently of local cache in a server transaction.
+                    val totals = db.runTransaction { transaction ->
+                        payments.map { doc ->
+                            val payment = transaction.get(doc.reference)
+                            val entry = transaction.get(cash.document("settled_" + doc.id))
+                            check(entry.exists() && payment.exists())
+                            val amount = checkNotNull(payment.getDouble("amount"))
+                            check(amount == doc.getDouble("amount") && entry.getDouble("amount") == amount)
+                            check(entry.getString("paymentMethod") == "CASH")
+                            if (entry.getString("type") == "INCOME") amount else -amount
+                        }
+                    }.await()
+                    check(totals.sum() == balance)
                     val ui = state {
                         it.activeScope == BUSINESS && it.scopedLedgerEntries.size == rows.size() &&
                             it.scopedTransactions.size == count && it.totalReceivable == due && it.totalPayable == owed &&
@@ -179,6 +204,8 @@ class LiveSettlementTest {
                 stage = "delete-collection"
                 repo.deleteLedgerEntries(uid, listOf(edited)).getOrThrow()
                 verify(1, 500.0, 0.0, -150.0)
+                check(!ledger.document(edited.id).get(Source.SERVER).await().exists())
+                check(!cash.document("settled_" + edited.id).get(Source.SERVER).await().exists())
                 stage = "personal-isolation"
                 model.setAccountScope(PERSONAL)
                 state { it.activeScope == PERSONAL && it.scopedTransactions.isEmpty() && it.scopedLedgerEntries.isEmpty() }
