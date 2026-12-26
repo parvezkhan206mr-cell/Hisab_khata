@@ -37,6 +37,21 @@ adb shell wm dismiss-keyguard || true
 adb install -r "$apk"
 adb shell pm path "$package"
 
+# Only a separately supplied instrumentation APK requests this live test.
+if [[ -n "${2:-}" ]]; then
+    adb install -r -t "$2"
+    adb logcat -c
+    adb shell am instrument -w -r -e class com.example.LiveSettlementTest -e liveSettlement disposable \
+        "$package.test/androidx.test.runner.AndroidJUnitRunner" > "$work/result" 2>&1 || true
+    adb logcat -d -v raw -s SettlementQA:I FirestoreError:W > "$work/checkpoints"
+    grep -E '^(PASS |FAIL |Firestore operation=)' "$work/checkpoints" || true
+    grep -q '^PASS server cleanup verified' "$work/checkpoints"
+    grep -q '^PASS test identity deleted' "$work/checkpoints"
+    grep -q 'OK (1 test)' "$work/result"
+    echo "Live Firebase settlement test passed"
+    exit 0
+fi
+
 # Check for rendered Compose content, not just a successful activity start.
 check_start() {
     adb shell am force-stop "$package"

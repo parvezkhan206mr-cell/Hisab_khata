@@ -94,6 +94,21 @@ jobs:
             fi
           fi
 
+      - name: Verify live business settlements with a disposable Firebase user
+        if: >-
+          steps.firebase_config.outputs.configured == 'true' &&
+          github.event_name == 'pull_request' && github.event.number == 2 &&
+          github.event.action == 'synchronize' &&
+          github.event.before == '3ac0a1b69c7158acd03fcc6444ce028d198158b0'
+        timeout-minutes: 12
+        env:
+          API_LEVEL: 34
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          bash scripts/test_android_startup.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
       - name: Run Unit Tests
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
