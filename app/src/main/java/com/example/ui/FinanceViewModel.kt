@@ -6,14 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.BackupCodec
 import com.example.data.BackupPayload
 import com.example.data.FinanceRepository
-import com.example.i18n.endOfDayMillis
-import com.example.i18n.formatShortMonth
-import com.example.i18n.monthBoundsMillis
-import com.example.i18n.startOfDayMillis
-import com.example.i18n.yearBoundsMillis
 import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
+import com.example.model.BusinessTotals
 import com.example.model.CategoryBreakdown
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
@@ -27,8 +23,8 @@ import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.model.UserProfileDoc
 import com.example.model.WalletBalanceSummary
+import com.example.model.settlementEntryId
 import com.google.firebase.firestore.FirebaseFirestoreException
-import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -91,6 +87,7 @@ data class FinanceDashboardUiModel(
     val selectedMonthZeroBased: Int,
     val dashboardPeriodMode: DashboardPeriodMode,
     val isDashboardAllTime: Boolean,
+    val businessTotals: BusinessTotals?,
     val dashboardIncome: Double,
     val dashboardExpense: Double,
     val dashboardNetBalance: Double,
@@ -103,11 +100,8 @@ data class FinanceDashboardUiModel(
     val filteredTransactions: List<TransactionDoc>,
     val filteredIncome: Double,
     val filteredExpense: Double,
-    val allTransactionsCount: Int,
-    val allLedgerEntriesCount: Int,
-    val allTransactions: List<TransactionDoc>,
     val scopedTransactions: List<TransactionDoc>,
-    val allLedgerEntries: List<LedgerEntryDoc>,
+    val scopedLedgerEntries: List<LedgerEntryDoc>,
     val filters: FilterPreferences,
     val contacts: List<ContactLedgerSummary>,
     val filteredContacts: List<ContactLedgerSummary>,
@@ -128,11 +122,29 @@ enum class StatusFeedback {
     ENTRY_SAVED,
     ENTRY_DELETED,
     SETTLEMENT_SAVED,
+    CASH_SETTLEMENT_SAVED,
     DATA_CLEARED,
     SYNC_SUCCESS,
     BACKUP_EXPORTED,
     BACKUP_RESTORED,
     PNG_EXPORTED
+}
+
+/** Keep searches and period choices private to each book for this signed-in session. */
+internal class BookFilters(initial: AccountScope) {
+    val active = MutableStateFlow(FilterPreferences(activeScope = initial))
+    private val saved = mutableMapOf<AccountScope, FilterPreferences>()
+
+    fun switchTo(scope: AccountScope) {
+        val previous = active.value
+        if (previous.activeScope == scope) return
+        saved[previous.activeScope] = previous
+        val next = saved[scope] ?: FilterPreferences(activeScope = scope)
+        active.value = next.copy(
+            optimisticLanguage = previous.optimisticLanguage,
+            optimisticCurrency = previous.optimisticCurrency
+        )
+    }
 }
 
 class FinanceViewModel(
@@ -142,7 +154,8 @@ class FinanceViewModel(
     initialScope: AccountScope = AccountScope.PERSONAL
 ) : ViewModel() {
 
-    private val filterPrefs = MutableStateFlow(FilterPreferences(activeScope = initialScope))
+    private val books = BookFilters(initialScope)
+    private val filterPrefs = books.active
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
@@ -216,249 +229,7 @@ class FinanceViewModel(
         val allTransactions = (txState as? UiState.Success)?.data.orEmpty()
         val allLedgerEntries = (ledgerState as? UiState.Success)?.data.orEmpty()
 
-        val language = prefs.optimisticLanguage ?: AppLanguage.fromRaw(profile?.language)
-        val currency = prefs.optimisticCurrency ?: AppCurrency.fromRaw(profile?.currency)
-
-        // Personal/Business separation (legacy entries without scope default to PERSONAL)
-        val transactions = allTransactions.filter { it.parsedScope() == prefs.activeScope }
-        val ledgerEntries = allLedgerEntries.filter { it.parsedScope() == prefs.activeScope }
-
-        val nowCal = Calendar.getInstance()
-        val todayStart = startOfDayMillis(nowCal.timeInMillis)
-        val todayEnd = endOfDayMillis(nowCal.timeInMillis)
-
-        val monthCal = Calendar.getInstance().apply {
-            add(Calendar.MONTH, prefs.dashboardMonthOffset)
-        }
-        val selYear = if (prefs.dashboardPeriodMode == DashboardPeriodMode.YEARLY) {
-            nowCal.get(Calendar.YEAR) + prefs.dashboardYearOffset
-        } else {
-            monthCal.get(Calendar.YEAR)
-        }
-        val selMonth = monthCal.get(Calendar.MONTH)
-        val (monthStart, monthEnd) = monthBoundsMillis(monthCal.get(Calendar.YEAR), selMonth)
-        val (yearStart, yearEnd) = yearBoundsMillis(selYear)
-
-        // Decimal-safe single-pass aggregation via BigDecimal Accumulators
-        val dashboardIncomeAcc = MoneyMath.Accumulator()
-        val dashboardExpenseAcc = MoneyMath.Accumulator()
-        val todayIncomeAcc = MoneyMath.Accumulator()
-        val todayExpenseAcc = MoneyMath.Accumulator()
-        var todayCount = 0
-        val savingsNetAcc = MoneyMath.Accumulator()
-        val savingsExpAcc = MoneyMath.Accumulator()
-
-        val expenseByCategory = mutableMapOf<TransactionCategory, MoneyMath.Accumulator>()
-        val monthlyIncomeAcc = mutableMapOf<Int, MoneyMath.Accumulator>()
-        val monthlyExpenseAcc = mutableMapOf<Int, MoneyMath.Accumulator>()
-        val walletIncomeAcc = PaymentMethod.entries.associateWith { MoneyMath.Accumulator() }
-        val walletExpenseAcc = PaymentMethod.entries.associateWith { MoneyMath.Accumulator() }
-        val dashboardTransactions = mutableListOf<TransactionDoc>()
-        val transactionCalendar = Calendar.getInstance()
-
-        for (transaction in transactions) {
-            val type = transaction.parsedType()
-            val category = transaction.parsedCategory()
-            val paymentMethod = transaction.parsedPaymentMethod()
-            val isIncome = type == TransactionType.INCOME
-            val amount = transaction.amount
-
-            transactionCalendar.timeInMillis = transaction.dateMillis
-            val monthKey = transactionCalendar.get(Calendar.YEAR) * 12 +
-                transactionCalendar.get(Calendar.MONTH)
-
-            if (isIncome) {
-                monthlyIncomeAcc.getOrPut(monthKey) { MoneyMath.Accumulator() }.add(amount)
-                walletIncomeAcc.getValue(paymentMethod).add(amount)
-            } else {
-                monthlyExpenseAcc.getOrPut(monthKey) { MoneyMath.Accumulator() }.add(amount)
-                walletExpenseAcc.getValue(paymentMethod).add(amount)
-            }
-
-            if (transaction.dateMillis in todayStart..todayEnd) {
-                todayCount++
-                if (isIncome) todayIncomeAcc.add(amount) else todayExpenseAcc.add(amount)
-            }
-
-            if (category == TransactionCategory.SAVINGS) {
-                if (isIncome) savingsNetAcc.add(amount) else savingsExpAcc.add(amount)
-            }
-
-            val inPeriod = when (prefs.dashboardPeriodMode) {
-                DashboardPeriodMode.ALL_TIME -> true
-                DashboardPeriodMode.YEARLY -> transaction.dateMillis in yearStart..yearEnd
-                DashboardPeriodMode.MONTHLY -> transaction.dateMillis in monthStart..monthEnd
-            }
-
-            if (inPeriod) {
-                dashboardTransactions.add(transaction)
-                if (isIncome) {
-                    dashboardIncomeAcc.add(amount)
-                } else {
-                    dashboardExpenseAcc.add(amount)
-                    expenseByCategory.getOrPut(category) { MoneyMath.Accumulator() }.add(amount)
-                }
-            }
-        }
-
-        val dashboardIncome = dashboardIncomeAcc.value()
-        val dashboardExpense = dashboardExpenseAcc.value()
-        val dashboardNetBalance = MoneyMath.subtract(dashboardIncome, dashboardExpense)
-
-        val categoryBreakdown = if (MoneyMath.isPositive(dashboardExpense)) {
-            expenseByCategory.entries
-                .map { (category, acc) -> category to acc.value() }
-                .sortedByDescending { it.second }
-                .map { (category, amount) ->
-                    CategoryBreakdown(
-                        category = category,
-                        amount = amount,
-                        percentage = MoneyMath.ratio(amount, dashboardExpense)
-                    )
-                }
-        } else {
-            emptyList()
-        }
-        val recentTransactions = dashboardTransactions.take(5)
-
-        val filteredTransactions = applyTransactionFilters(transactions, prefs)
-        val filteredIncomeAcc = MoneyMath.Accumulator()
-        val filteredExpenseAcc = MoneyMath.Accumulator()
-        filteredTransactions.forEach { transaction ->
-            if (transaction.parsedType() == TransactionType.INCOME) {
-                filteredIncomeAcc.add(transaction.amount)
-            } else {
-                filteredExpenseAcc.add(transaction.amount)
-            }
-        }
-
-        val allContacts = buildContactSummaries(ledgerEntries)
-        val receivableAcc = MoneyMath.Accumulator()
-        val payableAcc = MoneyMath.Accumulator()
-        allContacts.forEach { c ->
-            when {
-                MoneyMath.isPositive(c.netBalance) -> receivableAcc.add(c.netBalance)
-                MoneyMath.isNegative(c.netBalance) -> payableAcc.add(MoneyMath.absValue(c.netBalance))
-            }
-        }
-        val totalReceivable = receivableAcc.value()
-        val totalPayable = payableAcc.value()
-        val netDueBalance = MoneyMath.subtract(totalReceivable, totalPayable)
-
-        val ledgerQuery = prefs.ledgerSearchQuery.trim()
-        val filteredContacts = allContacts.filter { contact ->
-            val matchesQuery = ledgerQuery.isBlank() ||
-                contact.contactName.contains(ledgerQuery, ignoreCase = true) ||
-                contact.contactPhone.contains(ledgerQuery, ignoreCase = true)
-            val matchesFilter = when (prefs.ledgerFilter) {
-                LedgerFilterOption.ALL -> true
-                LedgerFilterOption.RECEIVABLE -> MoneyMath.isPositive(contact.netBalance)
-                LedgerFilterOption.PAYABLE -> MoneyMath.isNegative(contact.netBalance)
-                LedgerFilterOption.SETTLED -> MoneyMath.isZero(contact.netBalance)
-            }
-            matchesQuery && matchesFilter
-        }
-
-        val selectedMonthKey = monthCal.get(Calendar.YEAR) * 12 + selMonth
-        val selectedMonthExpense = monthlyExpenseAcc[selectedMonthKey]?.value() ?: 0.0
-        val prevCal = (monthCal.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
-        val previousMonthKey = prevCal.get(Calendar.YEAR) * 12 + prevCal.get(Calendar.MONTH)
-        val previousMonthExpense = monthlyExpenseAcc[previousMonthKey]?.value() ?: 0.0
-
-        val expenseChangePercent = MoneyMath.percentChange(selectedMonthExpense, previousMonthExpense)
-
-        val savingsRatePercent = if (MoneyMath.isPositive(dashboardIncome)) {
-            ((dashboardNetBalance / dashboardIncome) * 100.0).toInt().coerceIn(-999, 100)
-        } else {
-            null
-        }
-
-        val isCurrentCalendarMonth = monthCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) &&
-            selMonth == nowCal.get(Calendar.MONTH)
-        val totalDaysInSelectedMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val elapsedDays = if (isCurrentCalendarMonth) {
-            nowCal.get(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
-        } else {
-            totalDaysInSelectedMonth.coerceAtLeast(1)
-        }
-        val daysRemainingInMonth = if (isCurrentCalendarMonth) {
-            (totalDaysInSelectedMonth - nowCal.get(Calendar.DAY_OF_MONTH)).coerceAtLeast(0)
-        } else {
-            0
-        }
-        val dailyAverageExpense = MoneyMath.divideSafe(selectedMonthExpense, elapsedDays)
-
-        val monthlyTrends = (5 downTo 0).map { offset ->
-            val pointCal = (monthCal.clone() as Calendar).apply { add(Calendar.MONTH, -offset) }
-            val pYear = pointCal.get(Calendar.YEAR)
-            val pMonth = pointCal.get(Calendar.MONTH)
-            val key = pYear * 12 + pMonth
-            MonthlyTrendPoint(
-                year = pYear,
-                monthZeroBased = pMonth,
-                shortLabel = formatShortMonth(pYear, pMonth, language),
-                income = monthlyIncomeAcc[key]?.value() ?: 0.0,
-                expense = monthlyExpenseAcc[key]?.value() ?: 0.0,
-                isSelected = offset == 0
-            )
-        }
-
-        val walletBalances = PaymentMethod.entries.map { method ->
-            val inc = walletIncomeAcc.getValue(method).value()
-            val exp = walletExpenseAcc.getValue(method).value()
-            WalletBalanceSummary(
-                method = method,
-                income = inc,
-                expense = exp,
-                netBalance = MoneyMath.subtract(inc, exp)
-            )
-        }
-
-        // Savings goal tracks net SAVINGS transactions; falls back to positive total savings deposits
-        val savingsGoalSaved = MoneyMath.add(savingsNetAcc.value(), savingsExpAcc.value())
-
-        UiState.Success(
-            FinanceDashboardUiModel(
-                language = language,
-                currency = currency,
-                activeScope = prefs.activeScope,
-                selectedYear = selYear,
-                selectedMonthZeroBased = selMonth,
-                dashboardPeriodMode = prefs.dashboardPeriodMode,
-                isDashboardAllTime = prefs.dashboardPeriodMode == DashboardPeriodMode.ALL_TIME,
-                dashboardIncome = dashboardIncome,
-                dashboardExpense = dashboardExpense,
-                dashboardNetBalance = dashboardNetBalance,
-                todayIncome = todayIncomeAcc.value(),
-                todayExpense = todayExpenseAcc.value(),
-                todayCount = todayCount,
-                savingsGoalSaved = savingsGoalSaved,
-                categoryBreakdown = categoryBreakdown,
-                recentTransactions = recentTransactions,
-                filteredTransactions = filteredTransactions,
-                filteredIncome = filteredIncomeAcc.value(),
-                filteredExpense = filteredExpenseAcc.value(),
-                allTransactionsCount = allTransactions.size,
-                allLedgerEntriesCount = allLedgerEntries.size,
-                allTransactions = allTransactions,
-                scopedTransactions = transactions,
-                allLedgerEntries = allLedgerEntries,
-                filters = prefs,
-                contacts = allContacts,
-                filteredContacts = filteredContacts,
-                totalReceivable = totalReceivable,
-                totalPayable = totalPayable,
-                netDueBalance = netDueBalance,
-                monthlyTrends = monthlyTrends,
-                selectedMonthExpense = selectedMonthExpense,
-                previousMonthExpense = previousMonthExpense,
-                expenseChangePercent = expenseChangePercent,
-                savingsRatePercent = savingsRatePercent,
-                dailyAverageExpense = dailyAverageExpense,
-                daysRemainingInMonth = daysRemainingInMonth,
-                walletBalances = walletBalances
-            )
-        )
+        UiState.Success(DashboardCalculator.build(profile, allTransactions, allLedgerEntries, prefs))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -486,92 +257,10 @@ class FinanceViewModel(
                 emit(UiState.Error("Failed to load $label. Please retry."))
             }
 
-    private fun applyTransactionFilters(
-        transactions: List<TransactionDoc>,
-        prefs: FilterPreferences
-    ): List<TransactionDoc> {
-        val now = Calendar.getInstance()
-        val (rangeStart, rangeEnd) = when (prefs.dateRangePreset) {
-            DateRangePreset.THIS_MONTH -> monthBoundsMillis(
-                now.get(Calendar.YEAR),
-                now.get(Calendar.MONTH)
-            )
-            DateRangePreset.LAST_MONTH -> {
-                val prev = (now.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
-                monthBoundsMillis(prev.get(Calendar.YEAR), prev.get(Calendar.MONTH))
-            }
-            DateRangePreset.LAST_7_DAYS -> {
-                val startCal = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }
-                startOfDayMillis(startCal.timeInMillis) to endOfDayMillis(now.timeInMillis)
-            }
-            DateRangePreset.ALL_TIME -> 0L to Long.MAX_VALUE
-            DateRangePreset.CUSTOM -> {
-                val s = prefs.customStartMillis?.let { startOfDayMillis(it) } ?: 0L
-                val e = prefs.customEndMillis?.let { endOfDayMillis(it) } ?: Long.MAX_VALUE
-                s to e
-            }
-        }
+    fun setAccountScope(scope: AccountScope) = books.switchTo(scope)
 
-        val q = prefs.searchQuery.trim()
-        return transactions.filter { tx ->
-            val matchesDate = tx.dateMillis in rangeStart..rangeEnd
-            val matchesType = prefs.typeFilter == null || tx.parsedType() == prefs.typeFilter
-            val matchesCat = prefs.categoryFilter == null || tx.parsedCategory() == prefs.categoryFilter
-            val matchesPay = prefs.paymentFilter == null || tx.parsedPaymentMethod() == prefs.paymentFilter
-            val matchesSearch = q.isEmpty() ||
-                tx.note.contains(q, ignoreCase = true) ||
-                tx.parsedCategory().labelEn.contains(q, ignoreCase = true) ||
-                tx.parsedCategory().labelBn.contains(q, ignoreCase = true) ||
-                tx.parsedPaymentMethod().labelEn.contains(q, ignoreCase = true) ||
-                tx.parsedPaymentMethod().labelBn.contains(q, ignoreCase = true)
-            matchesDate && matchesType && matchesCat && matchesPay && matchesSearch
-        }
-    }
-
-    private fun buildContactSummaries(entries: List<LedgerEntryDoc>): List<ContactLedgerSummary> {
-        return entries
-            .groupBy { it.contactName.trim().lowercase() }
-            .mapNotNull { (key, list) ->
-                if (key.isEmpty()) return@mapNotNull null
-                val sorted = list.sortedByDescending { it.dateMillis }
-                val latest = sorted.first()
-                val phone = sorted.firstOrNull { it.contactPhone.isNotBlank() }?.contactPhone ?: ""
-                val givenAcc = MoneyMath.Accumulator()
-                val takenAcc = MoneyMath.Accumulator()
-                sorted.forEach { entry ->
-                    if (entry.parsedDirection() == LedgerDirection.GIVEN) {
-                        givenAcc.add(entry.amount)
-                    } else {
-                        takenAcc.add(entry.amount)
-                    }
-                }
-                val given = givenAcc.value()
-                val taken = takenAcc.value()
-                ContactLedgerSummary(
-                    key = key,
-                    contactName = latest.contactName,
-                    contactPhone = phone,
-                    totalGiven = given,
-                    totalTaken = taken,
-                    netBalance = MoneyMath.subtract(given, taken),
-                    lastDateMillis = latest.dateMillis,
-                    entries = sorted
-                )
-            }
-            .sortedWith(
-                compareByDescending<ContactLedgerSummary> { !MoneyMath.isZero(it.netBalance) }
-                    .thenByDescending { it.lastDateMillis }
-            )
-    }
-
-    fun setAccountScope(scope: AccountScope) {
-        filterPrefs.update {
-            it.copy(
-                activeScope = scope,
-                categoryFilter = null
-            )
-        }
-    }
+    private fun activeBook(): FinanceDashboardUiModel? =
+        (uiState.value as? UiState.Success)?.data?.takeIf { it.activeScope == filterPrefs.value.activeScope }
 
     fun toggleLanguage(current: AppLanguage) {
         val next = if (current == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
@@ -685,15 +374,20 @@ class FinanceViewModel(
         paymentMethod: PaymentMethod,
         note: String,
         dateMillis: Long,
-        scope: AccountScope = filterPrefs.value.activeScope,
+        scope: AccountScope,
         onComplete: () -> Unit
     ) {
+        val book = activeBook() ?: return
+        if (book.activeScope != scope || _isBusy.value) return
+        if (!existingId.isNullOrBlank() && book.scopedTransactions.none {
+                it.id == existingId && it.settlementEntryId() == null
+            }) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (existingId.isNullOrBlank()) {
                 repository.addTransaction(currentUserId, type, amount, category, paymentMethod, note, dateMillis, scope)
             } else {
-                repository.updateTransaction(currentUserId, existingId, type, amount, category, paymentMethod, note, dateMillis, scope)
+                repository.updateTransaction(currentUserId, existingId, type, amount, category, paymentMethod, note, dateMillis)
             }
             _isBusy.value = false
             result
@@ -708,6 +402,7 @@ class FinanceViewModel(
     }
 
     fun deleteTransaction(transactionId: String, onComplete: () -> Unit = {}) {
+        if (activeBook()?.scopedTransactions?.any { it.id == transactionId && it.settlementEntryId() == null } != true) return
         viewModelScope.launch {
             _isBusy.value = true
             repository.deleteTransaction(currentUserId, transactionId)
@@ -731,24 +426,32 @@ class FinanceViewModel(
         amount: Double,
         note: String,
         dateMillis: Long,
-        scope: AccountScope = filterPrefs.value.activeScope,
+        scope: AccountScope,
         onComplete: () -> Unit
     ) {
+        val book = activeBook() ?: return
+        if (book.activeScope != scope || _isBusy.value) return
+        val previous = if (existingId == null) null else {
+            book.scopedLedgerEntries.firstOrNull { it.id == existingId } ?: return
+        }
+        val linked = previous != null && book.scopedTransactions.any { it.settlementEntryId() == previous.id }
+        val entry = LedgerEntryDoc(
+            id = existingId.orEmpty(), userId = currentUserId, contactName = contactName,
+            contactPhone = contactPhone, direction = direction.name, settlement = settlement,
+            amount = amount, note = note, dateMillis = dateMillis, scope = scope.name
+        )
+        _isBusy.value = true
         viewModelScope.launch {
-            _isBusy.value = true
-            val result = if (existingId.isNullOrBlank()) {
-                repository.addLedgerEntry(
-                    currentUserId, contactName, contactPhone, direction, settlement, amount, note, dateMillis, scope
-                )
-            } else {
-                repository.updateLedgerEntry(
-                    currentUserId, existingId, contactName, contactPhone, direction, settlement, amount, note, dateMillis, scope
-                )
-            }
+            val result = repository.saveLedgerEntry(currentUserId, entry, previous, linked)
             _isBusy.value = false
             result
                 .onSuccess {
-                    _feedback.value = if (settlement) StatusFeedback.SETTLEMENT_SAVED else StatusFeedback.ENTRY_SAVED
+                    _feedback.value = when {
+                        !settlement -> StatusFeedback.ENTRY_SAVED
+                        scope == AccountScope.BUSINESS && (linked || previous?.settlement != true) ->
+                            StatusFeedback.CASH_SETTLEMENT_SAVED
+                        else -> StatusFeedback.SETTLEMENT_SAVED
+                    }
                     onComplete()
                 }
                 .onFailure { err ->
@@ -758,7 +461,8 @@ class FinanceViewModel(
     }
 
     fun settleContact(contact: ContactLedgerSummary, amount: Double, note: String, onComplete: () -> Unit = {}) {
-        if (MoneyMath.isZero(contact.netBalance) || !MoneyMath.isPositive(amount)) return
+        if (activeBook()?.contacts?.contains(contact) != true) return
+        if (!MoneyMath.isPositive(amount) || amount > MoneyMath.absValue(contact.netBalance) || _isBusy.value) return
         val direction = if (MoneyMath.isPositive(contact.netBalance)) LedgerDirection.TAKEN else LedgerDirection.GIVEN
         saveLedgerEntry(
             existingId = null,
@@ -769,15 +473,16 @@ class FinanceViewModel(
             amount = amount,
             note = note,
             dateMillis = System.currentTimeMillis(),
-            scope = filterPrefs.value.activeScope,
+            scope = contact.scope,
             onComplete = onComplete
         )
     }
 
     fun deleteLedgerEntry(entryId: String, onComplete: () -> Unit = {}) {
+        val entry = activeBook()?.scopedLedgerEntries?.firstOrNull { it.id == entryId } ?: return
         viewModelScope.launch {
             _isBusy.value = true
-            repository.deleteLedgerEntry(currentUserId, entryId)
+            repository.deleteLedgerEntries(currentUserId, listOf(entry))
                 .onSuccess {
                     _feedback.value = StatusFeedback.ENTRY_DELETED
                     onComplete()
@@ -790,9 +495,10 @@ class FinanceViewModel(
     }
 
     fun deleteContact(contact: ContactLedgerSummary, onComplete: () -> Unit = {}) {
+        if (activeBook()?.contacts?.contains(contact) != true) return
         viewModelScope.launch {
             _isBusy.value = true
-            repository.deleteContactLedger(currentUserId, contact.entries.map { it.id })
+            repository.deleteLedgerEntries(currentUserId, contact.entries)
                 .onSuccess {
                     _feedback.value = StatusFeedback.ENTRY_DELETED
                     onComplete()
@@ -804,10 +510,11 @@ class FinanceViewModel(
         }
     }
 
-    fun clearAllData(onComplete: () -> Unit = {}) {
+    fun clearBook(scope: AccountScope, onComplete: () -> Unit = {}) {
+        if (activeBook()?.activeScope != scope || _isBusy.value) return
         viewModelScope.launch {
             _isBusy.value = true
-            repository.clearAllData(currentUserId)
+            repository.clearBook(currentUserId, scope)
                 .onSuccess {
                     _feedback.value = StatusFeedback.DATA_CLEARED
                     onComplete()
@@ -852,10 +559,11 @@ class FinanceViewModel(
 
     fun buildBackupJson(model: FinanceDashboardUiModel): String {
         return BackupCodec.encode(
+            scope = model.activeScope,
             language = model.language,
             currency = model.currency,
-            transactions = model.allTransactions,
-            ledgerEntries = model.allLedgerEntries
+            transactions = model.scopedTransactions,
+            ledgerEntries = model.scopedLedgerEntries
         )
     }
 
@@ -872,13 +580,15 @@ class FinanceViewModel(
     }
 
     fun restoreBackup(
+        scope: AccountScope,
         payload: BackupPayload,
         replaceExisting: Boolean,
         onComplete: () -> Unit = {}
     ) {
+        if (activeBook()?.activeScope != scope || _isBusy.value) return
         viewModelScope.launch {
             _isBusy.value = true
-            repository.restoreBackup(currentUserId, payload, replaceExisting)
+            repository.restoreBackup(currentUserId, scope, payload, replaceExisting)
                 .onSuccess {
                     _lastSyncedMillis.value = System.currentTimeMillis()
                     _feedback.value = StatusFeedback.BACKUP_RESTORED

@@ -55,6 +55,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,6 +85,7 @@ import com.example.i18n.localizeDigits
 import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
+import com.example.ui.components.BookSwitcher
 import com.example.ui.theme.LocalLedgerColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -91,6 +93,8 @@ import com.example.ui.theme.LocalLedgerColors
 fun SettingsSheet(
     userDisplayName: String,
     userEmail: String,
+    businessName: String,
+    onSaveBusinessName: (String) -> Unit,
     transactionsCount: Int,
     ledgerEntriesCount: Int,
     language: AppLanguage,
@@ -129,7 +133,7 @@ fun SettingsSheet(
     onSelectReminderHour: (Int) -> Unit,
     onToggleLanguage: () -> Unit,
     onSelectCurrency: (AppCurrency) -> Unit,
-    onClearAllData: () -> Unit,
+    onClearBook: () -> Unit,
     onDeleteAccountData: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -141,13 +145,13 @@ fun SettingsSheet(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(strings.clearAllConfirmTitle) },
+            title = { Text("${strings.bookName(accountScope)} · ${strings.clearAllConfirmTitle}") },
             text = { Text(strings.clearAllConfirmMessage) },
             confirmButton = {
                 Button(
                     onClick = {
                         confirmClear = false
-                        onClearAllData()
+                        onClearBook()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = extended.expense)
                 ) { Text(strings.confirm) }
@@ -203,6 +207,30 @@ fun SettingsSheet(
                 Text(
                     text = strings.settingsTitle,
                     style = MaterialTheme.typography.headlineSmall
+                )
+            }
+
+            BookSwitcher(
+                active = accountScope,
+                strings = strings,
+                enabled = !isBusy,
+                onSelect = onSelectAccountScope,
+                tagPrefix = "settings_scope"
+            )
+
+            if (accountScope == AccountScope.BUSINESS) {
+                var draft by remember(businessName) { mutableStateOf(businessName) }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= 60) draft = it },
+                    label = { Text(strings.businessName) },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (draft != businessName) {
+                            TextButton(onClick = { draft = draft.trim(); onSaveBusinessName(draft) }) { Text(strings.confirm) }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("business_name")
                 )
             }
 
@@ -288,7 +316,7 @@ fun SettingsSheet(
                                 text = if (lastSyncedMillis != null) {
                                     "${strings.lastSyncedLabel}: ${formatSyncTime(lastSyncedMillis, language)}"
                                 } else {
-                                    "${strings.offlineCacheReady} • $transactionsCount ${strings.transactionsCountSuffix}, $ledgerEntriesCount ${strings.ledgerEntriesCountSuffix}"
+                                    "${strings.bookName(accountScope)} • $transactionsCount ${strings.transactionsCountSuffix}, $ledgerEntriesCount ${strings.ledgerEntriesCountSuffix}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -398,7 +426,7 @@ fun SettingsSheet(
             // Data Backup & Restore Section
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = strings.backupSection,
+                    text = "${strings.backupSection} · ${strings.bookName(accountScope)}",
                     style = MaterialTheme.typography.labelLarge
                 )
                 Row(
@@ -407,7 +435,7 @@ fun SettingsSheet(
                 ) {
                     OutlinedButton(
                         onClick = onExportBackup,
-                        enabled = !isBusy,
+                        enabled = !isBusy && (transactionsCount > 0 || ledgerEntriesCount > 0),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("export_backup_button"),
@@ -552,25 +580,6 @@ fun SettingsSheet(
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = strings.accountModeLabel,
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = accountScope == AccountScope.PERSONAL,
-                        onClick = { onSelectAccountScope(AccountScope.PERSONAL) },
-                        label = { Text(strings.scopePersonal) },
-                        modifier = Modifier.testTag("settings_scope_personal")
-                    )
-                    FilterChip(
-                        selected = accountScope == AccountScope.BUSINESS,
-                        onClick = { onSelectAccountScope(AccountScope.BUSINESS) },
-                        label = { Text(strings.scopeBusiness) },
-                        modifier = Modifier.testTag("settings_scope_business")
                     )
                 }
             }
@@ -803,7 +812,7 @@ fun SettingsSheet(
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(strings.clearAllData)
+                    Text("${strings.clearAllData} · ${strings.bookName(accountScope)}")
                 }
                 OutlinedButton(
                     onClick = { confirmDeleteAccount = true },

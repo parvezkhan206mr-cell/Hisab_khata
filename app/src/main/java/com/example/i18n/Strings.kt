@@ -1,5 +1,6 @@
 package com.example.i18n
 
+import com.example.model.AccountScope
 import com.example.model.AppLanguage
 import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
@@ -195,6 +196,31 @@ sealed class AppStrings {
     abstract val todayEntriesSuffix: String
     abstract val accountModeLabel: String
     abstract val scopePersonal: String
+    abstract val personalBook: String
+    abstract val businessBook: String
+    abstract val businessLedgerSummary: String
+    abstract val businessLedgerHint: String
+    abstract val businessContactHint: String
+    abstract val netCashFlow: String
+    abstract val quickSale: String
+    abstract val stockPurchases: String
+    abstract val otherSpending: String
+    abstract val otherIncome: String
+    abstract val businessName: String
+    abstract val businessNote: String
+    abstract val businessDuesHint: String
+    abstract val cashIn: String
+    abstract val cashOut: String
+    abstract val cashIncrease: String
+    abstract val cashDecrease: String
+    abstract val cashSaved: String
+    abstract val cashUnlink: String
+    abstract val cashDelete: String
+    abstract val legacySettlement: String
+    abstract val cashUpdated: String
+    abstract val customerDue: String
+    abstract val supplierDue: String
+    abstract val noBookRecords: String
     abstract val scopeBusiness: String
     abstract val savingsGoalTitle: String
     abstract val setSavingsGoal: String
@@ -273,6 +299,9 @@ sealed class AppStrings {
     abstract val updateCancelledMessage: String
     abstract val updateFailedMessage: String
 
+    fun bookName(scope: AccountScope): String =
+        if (scope == AccountScope.BUSINESS) businessBook else personalBook
+
     fun categoryLabel(category: TransactionCategory): String =
         if (this === BnStrings) category.labelBn else category.labelEn
 
@@ -282,13 +311,13 @@ sealed class AppStrings {
 
 object EnStrings : AppStrings() {
     override val appTitle = "HisabKhata"
-    override val appSubtitle = "Personal Accounting & Ledger"
-    override val signInTitle = "Simple, clear personal accounting"
-    override val signInSubtitle = "Track daily income, expenses, and personal loans/dues in seconds — synced securely to your account."
+    override val appSubtitle = "Personal & business bookkeeping"
+    override val signInTitle = "Personal and business accounts"
+    override val signInSubtitle = "Keep income, expenses and dues separate in two books with one sign-in."
     override val signInWithGoogle = "Sign in with Google"
     override val featureTrackingTitle = "Instant Income & Expense"
     override val featureTrackingDesc = "Record daily cash, bank, and mobile wallet entries with category breakdowns."
-    override val featureLedgerTitle = "Personal Loans & Due Ledger"
+    override val featureLedgerTitle = "Loans & dues"
     override val featureLedgerDesc = "Track money given (পাওনা) and taken (দেনা) per person with one-tap settlement."
     override val featureBilingualTitle = "English & বাংলা Ready"
     override val featureBilingualDesc = "Switch seamlessly between English and Bangla anytime with flexible currency."
@@ -374,12 +403,12 @@ object EnStrings : AppStrings() {
     override val languageLabel = "Language / ভাষা"
     override val currencyLabel = "Currency"
     override val dataManagementSection = "Data Management"
-    override val clearAllData = "Clear All Data"
-    override val clearAllConfirmTitle = "Clear all records?"
-    override val clearAllConfirmMessage = "All transactions and due ledger entries will be deleted so you can start completely fresh."
+    override val clearAllData = "Clear this book"
+    override val clearAllConfirmTitle = "Clear this book?"
+    override val clearAllConfirmMessage = "This permanently deletes transactions and dues from this book only. The other book stays unchanged."
     override val signOut = "Sign Out"
     override val signedInAs = "Signed in as"
-    override val dataClearedSuccess = "All records cleared"
+    override val dataClearedSuccess = "Book cleared"
     override val entrySavedSuccess = "Entry saved"
     override val entryDeletedSuccess = "Entry deleted"
     override val settlementSavedSuccess = "Settlement recorded"
@@ -402,17 +431,17 @@ object EnStrings : AppStrings() {
     override val notSyncedYet = "Ready to sync"
     override val syncSuccess = "Cloud data is up to date"
     override val backupSection = "Data Backup & Restore"
-    override val exportBackup = "Export Backup (JSON)"
-    override val exportBackupDesc = "Save all transactions & ledger records to a file"
-    override val restoreBackup = "Restore from Backup"
+    override val exportBackup = "Save JSON"
+    override val exportBackupDesc = "Backups save and restore only the selected book. Back up each book separately."
+    override val restoreBackup = "Restore"
     override val restoreBackupDesc = "Import a saved HisabKhata JSON backup"
     override val backupExportSuccess = "Backup saved successfully"
     override val backupRestoreSuccess = "Backup restored successfully"
     override val backupInvalidError = "Could not read backup file"
-    override val restoreConfirmTitle = "Restore backup?"
-    override val restoreConfirmSummary = "Found records ready to restore:"
+    override val restoreConfirmTitle = "Restore this book?"
+    override val restoreConfirmSummary = "Only matching records will be restored. Replacing removes all current records in this book."
     override val restoreMergeOption = "Merge & Keep Current"
-    override val restoreReplaceOption = "Replace All Current"
+    override val restoreReplaceOption = "Replace this book’s records"
     override val securitySection = "Data Security & Privacy"
     override val securityNotice = "Your ledger is strictly isolated to your Google account with encrypted cloud transit and local backup control."
     override val privacySummaryTitle = "Privacy & Security Summary"
@@ -420,7 +449,7 @@ object EnStrings : AppStrings() {
     override val viewPrivacySummary = "Privacy & Security Info"
     override val deleteAccountData = "Delete Account"
     override val deleteAccountConfirmTitle = "Delete your account permanently?"
-    override val deleteAccountConfirmMessage = "This permanently deletes your sign-in account, cloud profile, transactions and ledger entries. You must verify your identity first. Export a backup first if needed."
+    override val deleteAccountConfirmMessage = "This permanently deletes your sign-in, cloud profile and BOTH books after identity verification. Back up each book first if needed."
     override val appVersionLabel = "App Version"
     override val ledgerEntriesCountSuffix = "ledger entries"
     override val transactionsCountSuffix = "transactions"
@@ -431,7 +460,7 @@ object EnStrings : AppStrings() {
     override val quickIncome = "Income"
     override val quickExpense = "Expense"
     override val quickDue = "Due"
-    override val quickReport = "PNG"
+    override val quickReport = "Report"
     override val monthlyBudgetTitle = "Monthly Budget"
     override val setBudget = "Set Budget"
     override val editBudget = "Edit"
@@ -469,6 +498,31 @@ object EnStrings : AppStrings() {
     override val todayEntriesSuffix = "today"
     override val accountModeLabel = "Account Mode"
     override val scopePersonal = "Personal"
+    override val personalBook = "Personal book"
+    override val businessBook = "Business book"
+    override val businessLedgerSummary = "Customers & suppliers"
+    override val businessLedgerHint = "Record what customers owe you and what you owe suppliers."
+    override val businessContactHint = "Customer or supplier name"
+    override val netCashFlow = "Net cash flow"
+    override val quickSale = "Sale"
+    override val stockPurchases = "Stock purchases"
+    override val otherSpending = "Other expenses"
+    override val otherIncome = "Other income"
+    override val businessName = "Business name"
+    override val businessNote = "Item, invoice or order number"
+    override val businessDuesHint = "Only settlements update cash. Adding a due leaves cash unchanged."
+    override val cashIn = "Cash received"
+    override val cashOut = "Cash paid"
+    override val cashIncrease = "Cash will increase"
+    override val cashDecrease = "Cash will decrease"
+    override val cashSaved = "Settlement and cash transaction saved"
+    override val cashUnlink = "Saving this change will remove the linked cash transaction."
+    override val cashDelete = "Linked cash transactions will also be deleted."
+    override val legacySettlement = "This older settlement has no linked cash transaction. Editing it will not add one."
+    override val cashUpdated = "Changes here also update the linked cash transaction."
+    override val customerDue = "Customer dues"
+    override val supplierDue = "Supplier dues"
+    override val noBookRecords = "No records for this book. Switch books and try again."
     override val scopeBusiness = "Business"
     override val savingsGoalTitle = "Savings Goal"
     override val setSavingsGoal = "Set Goal"
@@ -550,13 +604,13 @@ object EnStrings : AppStrings() {
 
 object BnStrings : AppStrings() {
     override val appTitle = "হিসাবখাতা"
-    override val appSubtitle = "ব্যক্তিগত আয়-ব্যয় ও বাকি হিসাব"
-    override val signInTitle = "সহজ ও পরিচ্ছন্ন ব্যক্তিগত হিসাব"
-    override val signInSubtitle = "প্রতিদিনের আয়, ব্যয় এবং বাকি বা ধার-দেনার হিসাব রাখুন মুহূর্তেই — নিরাপদ ক্লাউড সিঙ্কসহ।"
+    override val appSubtitle = "ব্যক্তিগত ও ব্যবসার হিসাব"
+    override val signInTitle = "ব্যক্তিগত ও ব্যবসার আলাদা খাতা"
+    override val signInSubtitle = "একবার সাইন ইন করে দুই খাতায় আলাদা আয়, ব্যয় ও বাকি হিসাব রাখুন।"
     override val signInWithGoogle = "গুগল দিয়ে সাইন ইন করুন"
     override val featureTrackingTitle = "দ্রুত আয় ও ব্যয় এন্ট্রি"
     override val featureTrackingDesc = "নগদ, ব্যাংক ও মোবাইল ওয়ালেটের দৈনন্দিন হিসাব ও খাতভিত্তিক চার্ট দেখুন।"
-    override val featureLedgerTitle = "বাকি ও লেনদেন খাতা"
+    override val featureLedgerTitle = "ধার ও বাকি খাতা"
     override val featureLedgerDesc = "কার কাছে কত পাওনা আর কার কাছে দেনা — এক ট্যাপেই পরিশোধসহ হিসাব রাখুন।"
     override val featureBilingualTitle = "বাংলা ও ইংরেজি সুবিধা"
     override val featureBilingualDesc = "যেকোনো সময় বাংলা বা ইংরেজি ভাষা এবং পছন্দের মুদ্রা বেছে নিন।"
@@ -642,12 +696,12 @@ object BnStrings : AppStrings() {
     override val languageLabel = "ভাষা / Language"
     override val currencyLabel = "মুদ্রা (Currency)"
     override val dataManagementSection = "ডেটা ব্যবস্থাপনা"
-    override val clearAllData = "সব ডেটা মুছে ফেলুন"
-    override val clearAllConfirmTitle = "সব হিসাব মুছে ফেলবেন?"
-    override val clearAllConfirmMessage = "আপনার সব আয়-ব্যয় ও বাকি হিসাব মুছে নতুন করে শুরু করার সুযোগ পাবেন।"
+    override val clearAllData = "এই খাতা খালি করুন"
+    override val clearAllConfirmTitle = "এই খাতা খালি করবেন?"
+    override val clearAllConfirmMessage = "শুধু এই খাতার সব লেনদেন ও বাকি হিসাব স্থায়ীভাবে মুছে যাবে। অন্য খাতা অপরিবর্তিত থাকবে।"
     override val signOut = "সাইন আউট"
     override val signedInAs = "লগইন করা অ্যাকাউন্ট"
-    override val dataClearedSuccess = "সব হিসাব মুছে ফেলা হয়েছে"
+    override val dataClearedSuccess = "এই খাতার হিসাব মুছে ফেলা হয়েছে"
     override val entrySavedSuccess = "হিসাব সংরক্ষিত হয়েছে"
     override val entryDeletedSuccess = "হিসাব মুছে ফেলা হয়েছে"
     override val settlementSavedSuccess = "পরিশোধ সংরক্ষিত হয়েছে"
@@ -670,17 +724,17 @@ object BnStrings : AppStrings() {
     override val notSyncedYet = "সিঙ্কের জন্য প্রস্তুত"
     override val syncSuccess = "সব ডেটা ক্লাউডে হালনাগাদ হয়েছে"
     override val backupSection = "ডেটা ব্যাকআপ ও রিস্টোর"
-    override val exportBackup = "ব্যাকআপ সংরক্ষণ (JSON)"
-    override val exportBackupDesc = "সব আয়-ব্যয় ও বাকি হিসাব ফাইলে সেভ করুন"
-    override val restoreBackup = "ব্যাকআপ থেকে ফিরিয়ে আনুন"
+    override val exportBackup = "ব্যাকআপ নিন"
+    override val exportBackupDesc = "ব্যাকআপ নেওয়া ও ফিরিয়ে আনা শুধু নির্বাচিত খাতার জন্য। দুই খাতার ব্যাকআপ আলাদা করে নিন।"
+    override val restoreBackup = "ফিরিয়ে আনুন"
     override val restoreBackupDesc = "সেভ করা হিসাবখাতা JSON ফাইল ইমপোর্ট করুন"
     override val backupExportSuccess = "ব্যাকআপ সফলভাবে সংরক্ষিত হয়েছে"
     override val backupRestoreSuccess = "ব্যাকআপ সফলভাবে রিস্টোর হয়েছে"
     override val backupInvalidError = "ব্যাকআপ ফাইলটি পড়া যায়নি"
-    override val restoreConfirmTitle = "ব্যাকআপ রিস্টোর করবেন?"
-    override val restoreConfirmSummary = "ব্যাকআপ ফাইলে পাওয়া গেছে:"
+    override val restoreConfirmTitle = "এই খাতার হিসাব ফেরাবেন?"
+    override val restoreConfirmSummary = "শুধু এই খাতার এন্ট্রি ফিরবে। প্রতিস্থাপন করলে এই খাতার আগের সব এন্ট্রি মুছে যাবে।"
     override val restoreMergeOption = "আগের সাথে যোগ করুন"
-    override val restoreReplaceOption = "সব মুছে প্রতিস্থাপন করুন"
+    override val restoreReplaceOption = "এই খাতার হিসাব প্রতিস্থাপন করুন"
     override val securitySection = "ডেটা নিরাপত্তা ও প্রাইভেসি"
     override val securityNotice = "আপনার সব হিসাব গুগল অ্যাকাউন্টের সাথে নিরাপদে সংরক্ষিত এবং অন্য কেউ তা দেখতে বা পরিবর্তন করতে পারবে না।"
     override val privacySummaryTitle = "প্রাইভেসি ও নিরাপত্তার তথ্য"
@@ -688,7 +742,7 @@ object BnStrings : AppStrings() {
     override val viewPrivacySummary = "প্রাইভেসি ও নিরাপত্তা তথ্য"
     override val deleteAccountData = "অ্যাকাউন্ট মুছে ফেলুন"
     override val deleteAccountConfirmTitle = "অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলবেন?"
-    override val deleteAccountConfirmMessage = "এতে আপনার সাইন-ইন অ্যাকাউন্ট, ক্লাউড প্রোফাইল, লেনদেন ও বাকি হিসাব স্থায়ীভাবে মুছে যাবে। প্রথমে পরিচয় যাচাই করতে হবে। প্রয়োজনে আগে ব্যাকআপ নিন।"
+    override val deleteAccountConfirmMessage = "পরিচয় যাচাইয়ের পর আপনার সাইন-ইন অ্যাকাউন্ট, ক্লাউড প্রোফাইল ও দুই খাতার সব হিসাব স্থায়ীভাবে মুছে যাবে। প্রয়োজনে আগে দুই খাতার ব্যাকআপ নিন।"
     override val appVersionLabel = "অ্যাপ ভার্সন"
     override val ledgerEntriesCountSuffix = "টি বাকি এন্ট্রি"
     override val transactionsCountSuffix = "টি লেনদেন"
@@ -699,7 +753,7 @@ object BnStrings : AppStrings() {
     override val quickIncome = "আয়"
     override val quickExpense = "ব্যয়"
     override val quickDue = "বাকি"
-    override val quickReport = "PNG"
+    override val quickReport = "রিপোর্ট"
     override val monthlyBudgetTitle = "মাসিক বাজেট"
     override val setBudget = "বাজেট দিন"
     override val editBudget = "পরিবর্তন"
@@ -737,6 +791,31 @@ object BnStrings : AppStrings() {
     override val todayEntriesSuffix = "টি আজ"
     override val accountModeLabel = "অ্যাকাউন্ট ধরন"
     override val scopePersonal = "ব্যক্তিগত"
+    override val personalBook = "ব্যক্তিগত খাতা"
+    override val businessBook = "ব্যবসার খাতা"
+    override val businessLedgerSummary = "ক্রেতা ও সরবরাহকারী"
+    override val businessLedgerHint = "ক্রেতার কাছে পাওনা আর সরবরাহকারীকে কত দিতে হবে, তা লিখে রাখুন।"
+    override val businessContactHint = "ক্রেতা বা সরবরাহকারীর নাম"
+    override val netCashFlow = "নিট নগদ প্রবাহ"
+    override val quickSale = "বিক্রি"
+    override val stockPurchases = "পণ্য কেনা"
+    override val otherSpending = "অন্যান্য খরচ"
+    override val otherIncome = "অন্যান্য আয়"
+    override val businessName = "ব্যবসার নাম"
+    override val businessNote = "পণ্য, চালান বা অর্ডার নম্বর"
+    override val businessDuesHint = "শুধু পরিশোধ করলে নগদ হিসাব বদলাবে। নতুন বাকি লিখলে নগদ বদলাবে না।"
+    override val cashIn = "পাওনা আদায়"
+    override val cashOut = "দেনা পরিশোধ"
+    override val cashIncrease = "নগদ বাড়বে"
+    override val cashDecrease = "নগদ কমবে"
+    override val cashSaved = "পরিশোধ ও নগদ লেনদেন সংরক্ষিত হয়েছে"
+    override val cashUnlink = "এই পরিবর্তন সেভ করলে সংশ্লিষ্ট নগদ লেনদেন মুছে যাবে।"
+    override val cashDelete = "সংশ্লিষ্ট নগদ লেনদেনও মুছে যাবে।"
+    override val legacySettlement = "এই পুরোনো পরিশোধের সঙ্গে নগদ এন্ট্রি যুক্ত নেই। সম্পাদনা করলে নতুন নগদ এন্ট্রি যোগ হবে না।"
+    override val cashUpdated = "এখানে পরিবর্তন করলে সংশ্লিষ্ট নগদ লেনদেনও আপডেট হবে।"
+    override val customerDue = "ক্রেতার কাছে পাওনা"
+    override val supplierDue = "সরবরাহকারীকে দেনা"
+    override val noBookRecords = "এই খাতার কোনো এন্ট্রি নেই। অন্য খাতা বেছে আবার চেষ্টা করুন।"
     override val scopeBusiness = "ব্যবসা"
     override val savingsGoalTitle = "সঞ্চয় লক্ষ্য"
     override val setSavingsGoal = "লক্ষ্য দিন"

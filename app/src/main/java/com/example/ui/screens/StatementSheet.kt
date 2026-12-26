@@ -140,7 +140,7 @@ fun StatementSheet(
         }
     }
 
-    val statementData = remember(transactions, rangeStart, rangeEnd, totalReceivable, totalPayable, scope, rangeLabel, titleLabel) {
+    val statementData = remember(transactions, accountName, accountEmail, rangeStart, rangeEnd, totalReceivable, totalPayable, scope, rangeLabel, titleLabel) {
         var opening = 0.0
         val openingAcc = MoneyMath.Accumulator()
         val openingExpAcc = MoneyMath.Accumulator()
@@ -150,6 +150,7 @@ fun StatementSheet(
         val scoped = mutableListOf<TransactionDoc>()
 
         for (tx in transactions) {
+            if (tx.parsedScope() != scope) continue
             val isIncome = tx.parsedType() == TransactionType.INCOME
             when {
                 tx.dateMillis < rangeStart -> {
@@ -233,7 +234,7 @@ fun StatementSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = strings.statementPngOnlyBadge,
+                        text = "${strings.bookName(scope)} · PNG",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )

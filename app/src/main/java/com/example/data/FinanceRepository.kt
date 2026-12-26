@@ -5,7 +5,10 @@ import com.example.R
 import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
-import com.example.model.LedgerDirection
+import com.example.model.CashChange
+import com.example.model.cashChange
+import com.example.model.cashTransaction
+import com.example.model.settlementCashId
 import com.example.model.LedgerEntryDoc
 import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
@@ -15,6 +18,7 @@ import com.example.model.UserProfileDoc
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -220,7 +224,7 @@ class FinanceRepository(
         paymentMethod: PaymentMethod,
         note: String,
         dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
+        scope: AccountScope
     ): Result<Unit> {
         var docPath = "users/$userId/transactions"
         return try {
@@ -261,8 +265,7 @@ class FinanceRepository(
         category: TransactionCategory,
         paymentMethod: PaymentMethod,
         note: String,
-        dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
+        dateMillis: Long
     ): Result<Unit> {
         val docPath = "users/$userId/transactions/$transactionId"
         return try {
@@ -280,7 +283,6 @@ class FinanceRepository(
                     "paymentMethod" to paymentMethod.name,
                     "note" to safeNote,
                     "dateMillis" to dateMillis,
-                    "scope" to scope.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -309,119 +311,96 @@ class FinanceRepository(
         }
     }
 
-    suspend fun addLedgerEntry(
+    private fun LedgerEntryDoc.values() = mapOf<String, Any>(
+        "contactName" to contactName,
+        "contactPhone" to contactPhone,
+        "direction" to direction,
+        "settlement" to settlement,
+        "amount" to amount,
+        "note" to note,
+        "dateMillis" to dateMillis,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun TransactionDoc.values() = mapOf<String, Any>(
+        "type" to type,
+        "amount" to amount,
+        "category" to category,
+        "paymentMethod" to paymentMethod,
+        "note" to note,
+        "dateMillis" to dateMillis,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun creationFields(uid: String, scope: String) = mapOf(
+        "userId" to uid, "scope" to scope, "createdAt" to FieldValue.serverTimestamp()
+    )
+
+    suspend fun saveLedgerEntry(
         userId: String,
-        contactName: String,
-        contactPhone: String,
-        direction: LedgerDirection,
-        settlement: Boolean,
-        amount: Double,
-        note: String,
-        dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
+        entry: LedgerEntryDoc,
+        previous: LedgerEntryDoc?,
+        linked: Boolean
     ): Result<Unit> {
-        var docPath = "users/$userId/ledgerEntries"
-        return try {
-            val uid = requireUserId()
-            check(uid == userId) { "Signed-in user mismatch" }
-            val safeName = contactName.trim().take(80)
-            require(safeName.isNotEmpty()) { "Contact name required" }
-            require(amount > 0.0 && amount <= 1_000_000_000.0) { "Amount must be positive" }
-            require(dateMillis >= 0L) { "Invalid date" }
-            val safePhone = contactPhone.trim().take(30)
-            val safeNote = note.trim().take(300)
-            val docRef = ledgerCol(uid).document()
-            docPath = docRef.path
-            val payload = mapOf(
-                "userId" to uid,
-                "contactName" to safeName,
-                "contactPhone" to safePhone,
-                "direction" to direction.name,
-                "settlement" to settlement,
-                "amount" to amount,
-                "note" to safeNote,
-                "dateMillis" to dateMillis,
-                "scope" to scope.name,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun updateLedgerEntry(
-        userId: String,
-        entryId: String,
-        contactName: String,
-        contactPhone: String,
-        direction: LedgerDirection,
-        settlement: Boolean,
-        amount: Double,
-        note: String,
-        dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
-    ): Result<Unit> {
-        val docPath = "users/$userId/ledgerEntries/$entryId"
-        return try {
-            val uid = requireUserId()
-            check(uid == userId) { "Signed-in user mismatch" }
-            require(entryId.isNotBlank()) { "Entry ID required" }
-            val safeName = contactName.trim().take(80)
-            require(safeName.isNotEmpty()) { "Contact name required" }
-            require(amount > 0.0 && amount <= 1_000_000_000.0) { "Amount must be positive" }
-            require(dateMillis >= 0L) { "Invalid date" }
-            ledgerCol(uid).document(entryId).update(
-                mapOf(
-                    "contactName" to safeName,
-                    "contactPhone" to contactPhone.trim().take(30),
-                    "direction" to direction.name,
-                    "settlement" to settlement,
-                    "amount" to amount,
-                    "note" to note.trim().take(300),
-                    "dateMillis" to dateMillis,
-                    "scope" to scope.name,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deleteLedgerEntry(userId: String, entryId: String): Result<Unit> {
-        val docPath = "users/$userId/ledgerEntries/$entryId"
-        return try {
-            val uid = requireUserId()
-            check(uid == userId) { "Signed-in user mismatch" }
-            require(entryId.isNotBlank()) { "Entry ID required" }
-            ledgerCol(uid).document(entryId).delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docPath)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deleteContactLedger(userId: String, entryIds: List<String>): Result<Unit> {
         val path = "users/$userId/ledgerEntries"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            entryIds.filter { it.isNotBlank() }.chunked(450).forEach { chunk ->
+            require(entry.contactName.isNotBlank()) { "Contact name required" }
+            require(entry.amount > 0.0 && entry.amount <= 1_000_000_000.0) { "Invalid amount" }
+            require(entry.dateMillis >= 0L) { "Invalid date" }
+            require(previous == null || (previous.id == entry.id && previous.parsedScope() == entry.parsedScope()))
+            val ref = if (previous == null) ledgerCol(uid).document() else ledgerCol(uid).document(previous.id)
+            val saved = entry.copy(
+                id = ref.id, userId = uid,
+                contactName = entry.contactName.trim().take(80),
+                contactPhone = entry.contactPhone.trim().take(30),
+                note = entry.note.trim().take(300)
+            )
+            val batch = db.batch()
+            val fields = creationFields(uid, saved.scope)
+            if (previous == null) batch.set(ref, saved.values() + fields)
+            else batch.update(ref, saved.values())
+
+            // One commit for the ledger change and its business CASH counterpart.
+            // Updates leave createdAt untouched, as required by the existing rules.
+            val change = cashChange(
+                saved.parsedScope(), previous?.settlement == true, saved.settlement, linked
+            )
+            when (change) {
+                CashChange.CREATE, CashChange.UPDATE -> {
+                    val cash = saved.cashTransaction()
+                    val cashRef = transactionsCol(uid).document(cash.id)
+                    if (change == CashChange.CREATE) batch.set(cashRef, cash.values() + fields)
+                    else batch.update(cashRef, cash.values())
+                }
+                CashChange.REMOVE -> batch.delete(transactionsCol(uid).document(settlementCashId(saved.id)))
+                CashChange.NONE -> Unit
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteLedgerEntries(userId: String, entries: List<LedgerEntryDoc>): Result<Unit> {
+        val path = "users/$userId/ledgerEntries"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user mismatch" }
+            require(entries.all { it.id.isNotBlank() })
+            entries.chunked(225).forEach { chunk ->
                 val batch = db.batch()
-                chunk.forEach { id -> batch.delete(ledgerCol(uid).document(id)) }
+                chunk.forEach { entry ->
+                    batch.delete(ledgerCol(uid).document(entry.id))
+                    if (entry.parsedScope() == AccountScope.BUSINESS && entry.settlement) {
+                        batch.delete(transactionsCol(uid).document(settlementCashId(entry.id)))
+                    }
+                }
                 batch.commit().await()
             }
             Result.success(Unit)
@@ -433,13 +412,12 @@ class FinanceRepository(
         }
     }
 
-    suspend fun clearAllData(userId: String): Result<Unit> {
+    suspend fun clearBook(userId: String, scope: AccountScope): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            deleteAllUserCollections(uid)
-            updateOrCreateUserProfile(uid = uid, seededSampleData = false)
+            deleteRecords(recordReferences(uid, scope))
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -468,6 +446,7 @@ class FinanceRepository(
 
     suspend fun restoreBackup(
         userId: String,
+        scope: AccountScope,
         payload: BackupPayload,
         replaceExisting: Boolean
     ): Result<RestoreSummary> {
@@ -475,9 +454,9 @@ class FinanceRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            if (replaceExisting) {
-                deleteAllUserCollections(uid)
-            }
+            require(payload.forScope(scope) == payload) { "Choose a non-empty backup for this book." }
+            // Snapshot the old IDs first. Never clear a book before its replacement has been written.
+            val oldRecords = if (replaceExisting) recordReferences(uid, scope) else emptyList()
 
             val txMaps = payload.transactions.map { item ->
                 transactionsCol(uid).document() to mapOf(
@@ -494,39 +473,40 @@ class FinanceRepository(
                 )
             }
 
-            val ledgerMaps = payload.ledgerEntries.map { entry ->
-                ledgerCol(uid).document() to mapOf(
-                    "userId" to uid,
-                    "contactName" to entry.contactName.trim().take(80),
-                    "contactPhone" to entry.contactPhone.trim().take(30),
-                    "direction" to entry.direction.name,
-                    "settlement" to entry.settlement,
-                    "amount" to entry.amount,
-                    "note" to entry.note.trim().take(300),
-                    "dateMillis" to entry.dateMillis.coerceAtLeast(0L),
-                    "scope" to entry.scope.name,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+            val ledgerGroups = payload.ledgerEntries.map { item ->
+                val ref = ledgerCol(uid).document()
+                val entry = item.toDocument(uid, ref.id)
+                val fields = creationFields(uid, entry.scope)
+                buildList {
+                    add(ref to (entry.values() + fields))
+                    if (item.linkedCash) {
+                        val cash = entry.cashTransaction()
+                        add(transactionsCol(uid).document(cash.id) to (cash.values() + fields))
+                    }
+                }
             }
-
-            (txMaps + ledgerMaps).chunked(450).forEach { chunk ->
+            val groups = txMaps.map { listOf(it) } + ledgerGroups
+            val writeCount = payload.transactionCount + payload.ledgerEntries.size
+            if (writeCount + oldRecords.sumOf { it.size } <= 450) {
                 val batch = db.batch()
-                chunk.forEach { (ref, data) -> batch.set(ref, data) }
+                groups.forEach { group -> group.forEach { (ref, data) -> batch.set(ref, data) } }
+                oldRecords.forEach { group -> group.forEach { batch.delete(it) } }
                 batch.commit().await()
+            } else {
+                // Never split a payment and its cash row across commits.
+                groups.chunked(225).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { group -> group.forEach { (ref, data) -> batch.set(ref, data) } }
+                    batch.commit().await()
+                }
+                deleteRecords(oldRecords)
             }
-
-            updateOrCreateUserProfile(
-                uid = uid,
-                language = payload.language,
-                currency = payload.currency,
-                seededSampleData = false
-            )
+            // Language and currency belong to the sign-in profile, not a restored book.
 
             Result.success(
                 RestoreSummary(
-                    transactionsRestored = txMaps.size,
-                    ledgerEntriesRestored = ledgerMaps.size
+                    transactionsRestored = payload.transactionCount,
+                    ledgerEntriesRestored = ledgerGroups.size
                 )
             )
         } catch (e: CancellationException) {
@@ -542,7 +522,7 @@ class FinanceRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            deleteAllUserCollections(uid)
+            deleteRecords(recordReferences(uid, scope = null))
             usersDoc(uid).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -553,14 +533,28 @@ class FinanceRepository(
         }
     }
 
-    private suspend fun deleteAllUserCollections(uid: String) {
-        val txSnap = transactionsCol(uid).get(Source.SERVER).await()
-        val leSnap = ledgerCol(uid).get(Source.SERVER).await()
-        val refs = txSnap.documents.map { it.reference } + leSnap.documents.map { it.reference }
-        refs.chunked(450).forEach { chunk ->
+    // Only authenticated account deletion passes null. Fetch both snapshots before deleting
+    // anything because older Personal documents may have no scope field to query.
+    private suspend fun recordReferences(uid: String, scope: AccountScope?): List<List<DocumentReference>> {
+        val tx = transactionsCol(uid).get(Source.SERVER).await().documents
+            .filter { scope == null || matchesBook(it.get("scope"), scope) }
+            .associateByTo(mutableMapOf()) { it.id }
+        val ledger = ledgerCol(uid).get(Source.SERVER).await().documents
+            .filter { scope == null || matchesBook(it.get("scope"), scope) }
+        // Keep linked rows together even when clearing or replacing a large book.
+        return ledger.map { entry ->
+            listOfNotNull(entry.reference, tx.remove(settlementCashId(entry.id))?.reference)
+        } + tx.values.map { listOf(it.reference) }
+    }
+
+    private suspend fun deleteRecords(refs: List<List<DocumentReference>>) {
+        refs.chunked(225).forEach { chunk ->
             val batch = db.batch()
-            chunk.forEach { batch.delete(it) }
+            chunk.forEach { group -> group.forEach { batch.delete(it) } }
             batch.commit().await()
         }
     }
 }
+
+internal fun matchesBook(raw: Any?, scope: AccountScope): Boolean =
+    raw == scope.name || (raw == null && scope == AccountScope.PERSONAL)

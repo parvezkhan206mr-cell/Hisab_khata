@@ -20,9 +20,14 @@ enum class AppThemeMode {
     }
 }
 
+data class BookPlan(
+    val monthlyBudget: Double = 0.0,
+    val savingsGoalName: String = "",
+    val savingsGoalTarget: Double = 0.0
+)
+
 data class PremiumPrefsState(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val monthlyBudget: Double = 0.0,
     val privacyMasked: Boolean = false,
     val referredByCode: String = "",
     val pinLockEnabled: Boolean = false,
@@ -30,19 +35,32 @@ data class PremiumPrefsState(
     val pinSalt: String = "",
     val notificationsEnabled: Boolean = false,
     val reminderHour: Int = 20,
-    val savingsGoalName: String = "",
-    val savingsGoalTarget: Double = 0.0,
+    val businessName: String = "",
+    val plans: Map<AccountScope, BookPlan> = emptyMap(),
     val accountScope: AccountScope = AccountScope.PERSONAL
-)
+) {
+    fun planFor(scope: AccountScope): BookPlan = plans[scope] ?: BookPlan()
+}
 
 class PremiumPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // Before the split these three values were shared. Keep the original keys in Personal.
+    private fun planKey(scope: AccountScope, key: String): String =
+        if (scope == AccountScope.PERSONAL) key else "business_$key"
+
+    private fun readPlan(scope: AccountScope) = BookPlan(
+        monthlyBudget = readDouble(planKey(scope, KEY_MONTHLY_BUDGET), DEFAULT_MONTHLY_BUDGET),
+        savingsGoalName = prefs.getString(planKey(scope, KEY_SAVINGS_GOAL_NAME), "").orEmpty(),
+        savingsGoalTarget = readDouble(planKey(scope, KEY_SAVINGS_GOAL_TARGET), 0.0)
+    )
+
     private val _state = MutableStateFlow(
         PremiumPrefsState(
             themeMode = AppThemeMode.fromRaw(prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)),
-            monthlyBudget = readDouble(KEY_MONTHLY_BUDGET, DEFAULT_MONTHLY_BUDGET),
+            businessName = prefs.getString(KEY_BUSINESS_NAME, "").orEmpty(),
+            plans = AccountScope.entries.associateWith(::readPlan),
             privacyMasked = prefs.getBoolean(KEY_PRIVACY_MASKED, false),
             referredByCode = prefs.getString(KEY_REFERRED_BY, "").orEmpty(),
             pinLockEnabled = prefs.getBoolean(KEY_PIN_ENABLED, false),
@@ -50,8 +68,6 @@ class PremiumPreferences(context: Context) {
             pinSalt = prefs.getString(KEY_PIN_SALT, "").orEmpty(),
             notificationsEnabled = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, false),
             reminderHour = prefs.getInt(KEY_REMINDER_HOUR, DEFAULT_REMINDER_HOUR).coerceIn(6, 23),
-            savingsGoalName = prefs.getString(KEY_SAVINGS_GOAL_NAME, "").orEmpty(),
-            savingsGoalTarget = readDouble(KEY_SAVINGS_GOAL_TARGET, 0.0),
             accountScope = AccountScope.fromRaw(prefs.getString(KEY_ACCOUNT_SCOPE, AccountScope.PERSONAL.name))
         )
     )
@@ -73,12 +89,12 @@ class PremiumPreferences(context: Context) {
         _state.update { it.copy(themeMode = mode) }
     }
 
-    fun setMonthlyBudget(budget: Double) {
+    fun setMonthlyBudget(scope: AccountScope, budget: Double) {
         val safe = if (budget.isFinite() && budget >= 0.0) {
             MoneyMath.toDouble(MoneyMath.fromDouble(budget.coerceAtMost(1_000_000_000.0)))
         } else 0.0
-        prefs.edit().putString(KEY_MONTHLY_BUDGET, safe.toString()).apply()
-        _state.update { it.copy(monthlyBudget = safe) }
+        prefs.edit().putString(planKey(scope, KEY_MONTHLY_BUDGET), safe.toString()).apply()
+        _state.update { it.copy(plans = it.plans + (scope to readPlan(scope))) }
     }
 
     fun togglePrivacyMasked() {
@@ -161,21 +177,22 @@ class PremiumPreferences(context: Context) {
         }
     }
 
-    fun setSavingsGoal(name: String, target: Double) {
+    fun setSavingsGoal(scope: AccountScope, name: String, target: Double) {
         val safeName = name.trim().take(60)
         val safeTarget = if (target.isFinite() && target >= 0.0) {
             MoneyMath.toDouble(MoneyMath.fromDouble(target.coerceAtMost(1_000_000_000.0)))
         } else 0.0
         prefs.edit()
-            .putString(KEY_SAVINGS_GOAL_NAME, safeName)
-            .putString(KEY_SAVINGS_GOAL_TARGET, safeTarget.toString())
+            .putString(planKey(scope, KEY_SAVINGS_GOAL_NAME), safeName)
+            .putString(planKey(scope, KEY_SAVINGS_GOAL_TARGET), safeTarget.toString())
             .apply()
-        _state.update {
-            it.copy(
-                savingsGoalName = safeName,
-                savingsGoalTarget = safeTarget
-            )
-        }
+        _state.update { it.copy(plans = it.plans + (scope to readPlan(scope))) }
+    }
+
+    fun setBusinessName(name: String) {
+        val clean = name.trim().take(60)
+        prefs.edit().putString(KEY_BUSINESS_NAME, clean).apply()
+        _state.update { it.copy(businessName = clean) }
     }
 
     fun setAccountScope(scope: AccountScope) {
@@ -198,6 +215,7 @@ class PremiumPreferences(context: Context) {
         private const val KEY_REMINDER_HOUR = "reminder_hour"
         private const val KEY_SAVINGS_GOAL_NAME = "savings_goal_name"
         private const val KEY_SAVINGS_GOAL_TARGET = "savings_goal_target"
+        private const val KEY_BUSINESS_NAME = "business_name"
         private const val KEY_ACCOUNT_SCOPE = "account_scope"
         private const val DEFAULT_MONTHLY_BUDGET = 0.0
         private const val DEFAULT_REMINDER_HOUR = 20

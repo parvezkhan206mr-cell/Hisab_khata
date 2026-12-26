@@ -9,10 +9,12 @@ import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
 import com.example.model.TransactionType
+import com.example.model.cashTransaction
+import com.example.model.settlementEntryId
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val BACKUP_SCHEMA_VERSION = 1
+const val BACKUP_SCHEMA_VERSION = 2
 private const val MAX_BACKUP_RECORDS = 5000
 
 data class BackupTransactionItem(
@@ -33,8 +35,15 @@ data class BackupLedgerItem(
     val amount: Double,
     val note: String,
     val dateMillis: Long,
-    val scope: AccountScope = AccountScope.PERSONAL
-)
+    val scope: AccountScope = AccountScope.PERSONAL,
+    val linkedCash: Boolean = false
+) {
+    fun toDocument(userId: String, newId: String) = LedgerEntryDoc(
+        id = newId, userId = userId, scope = scope.name, contactName = contactName,
+        contactPhone = contactPhone, direction = direction.name, settlement = settlement,
+        amount = amount, note = note, dateMillis = dateMillis
+    )
+}
 
 data class BackupPayload(
     val schemaVersion: Int,
@@ -43,7 +52,15 @@ data class BackupPayload(
     val currency: AppCurrency,
     val transactions: List<BackupTransactionItem>,
     val ledgerEntries: List<BackupLedgerItem>
-)
+) {
+    val transactionCount: Int get() = transactions.size + ledgerEntries.count { it.linkedCash }
+
+    // Version 1 files may contain both books. Show and restore only matching rows.
+    fun forScope(scope: AccountScope): BackupPayload? = copy(
+        transactions = transactions.filter { it.scope == scope },
+        ledgerEntries = ledgerEntries.filter { it.scope == scope }
+    ).takeIf { it.transactions.isNotEmpty() || it.ledgerEntries.isNotEmpty() }
+}
 
 data class RestoreSummary(
     val transactionsRestored: Int,
@@ -53,14 +70,22 @@ data class RestoreSummary(
 object BackupCodec {
 
     fun encode(
+        scope: AccountScope,
         language: AppLanguage,
         currency: AppCurrency,
         transactions: List<TransactionDoc>,
         ledgerEntries: List<LedgerEntryDoc>,
         exportedAtMillis: Long = System.currentTimeMillis()
     ): String {
+        // Save a linked pair once. Restore regenerates the cash row with the new ledger ID.
+        val linked = mutableMapOf<String, TransactionDoc>()
         val txArray = JSONArray()
-        transactions.forEach { tx ->
+        transactions.filter { it.parsedScope() == scope }.forEach { tx ->
+            val entryId = tx.settlementEntryId()
+            if (entryId != null) {
+                require(linked.put(entryId, tx) == null)
+                return@forEach
+            }
             txArray.put(
                 JSONObject().apply {
                     put("type", tx.parsedType().name)
@@ -75,13 +100,21 @@ object BackupCodec {
         }
 
         val ledgerArray = JSONArray()
-        ledgerEntries.forEach { entry ->
+        val hasLinkedCash = linked.isNotEmpty()
+        ledgerEntries.filter { it.parsedScope() == scope }.forEach { entry ->
+            val cash = linked.remove(entry.id)
+            if (cash != null) {
+                require(entry.settlement && entry.cashTransaction() == cash.copy(createdAt = null, updatedAt = null)) {
+                    "Cash and ledger changes are still syncing. Retry the backup after sync."
+                }
+            }
             ledgerArray.put(
                 JSONObject().apply {
                     put("contactName", entry.contactName.trim().take(80))
                     put("contactPhone", entry.contactPhone.trim().take(30))
                     put("direction", entry.parsedDirection().name)
                     put("settlement", entry.settlement)
+                    if (cash != null) put("linkedCash", true)
                     put("amount", entry.amount)
                     put("note", entry.note.take(300))
                     put("dateMillis", entry.dateMillis.coerceAtLeast(0L))
@@ -90,9 +123,11 @@ object BackupCodec {
             )
         }
 
+        require(linked.isEmpty()) { "A linked payment is still syncing. Retry the backup after sync." }
         return JSONObject().apply {
             put("app", "HisabKhata")
-            put("schemaVersion", BACKUP_SCHEMA_VERSION)
+            put("schemaVersion", if (hasLinkedCash) BACKUP_SCHEMA_VERSION else 1)
+            put("scope", scope.name)
             put("exportedAtMillis", exportedAtMillis)
             put("language", language.name)
             put("currency", currency.code)
@@ -110,7 +145,7 @@ object BackupCodec {
         require(appTag.isEmpty() || appTag.equals("HisabKhata", ignoreCase = true)) {
             "Unrecognized backup file format."
         }
-        val version = root.optInt("schemaVersion", BACKUP_SCHEMA_VERSION)
+        val version = root.optInt("schemaVersion", 1)
         require(version in 1..BACKUP_SCHEMA_VERSION) {
             "Unsupported backup version: $version"
         }
@@ -119,7 +154,17 @@ object BackupCodec {
         val language = AppLanguage.fromRaw(root.optString("language", AppLanguage.EN.name))
         val currency = AppCurrency.fromRaw(root.optString("currency", AppCurrency.BDT.code))
 
-        val txArray = root.optJSONArray("transactions") ?: JSONArray()
+        fun readScope(item: JSONObject): AccountScope {
+            // Untagged legacy records are personal. Unknown or contradictory tags are invalid.
+            val raw = item.optString("scope", AccountScope.PERSONAL.name)
+            val scope = AccountScope.valueOf(raw)
+            require(!root.has("scope") || root.getString("scope") == scope.name) {
+                "Backup contains conflicting account labels."
+            }
+            return scope
+        }
+
+        val txArray = if (root.has("transactions")) root.getJSONArray("transactions") else JSONArray()
         require(txArray.length() <= MAX_BACKUP_RECORDS) { "Too many transactions in backup." }
         val transactions = buildList {
             for (i in 0 until txArray.length()) {
@@ -131,7 +176,7 @@ object BackupCodec {
                 val method = PaymentMethod.fromRaw(obj.optString("paymentMethod", "CASH"))
                 val note = obj.optString("note", "").trim().take(300)
                 val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()).coerceAtLeast(0L)
-                val scope = AccountScope.fromRaw(obj.optString("scope", AccountScope.PERSONAL.name))
+                val scope = readScope(obj)
                 add(
                     BackupTransactionItem(
                         type = type,
@@ -146,7 +191,7 @@ object BackupCodec {
             }
         }
 
-        val ledgerArray = root.optJSONArray("ledgerEntries") ?: JSONArray()
+        val ledgerArray = if (root.has("ledgerEntries")) root.getJSONArray("ledgerEntries") else JSONArray()
         require(ledgerArray.length() <= MAX_BACKUP_RECORDS) { "Too many ledger entries in backup." }
         val ledgerEntries = buildList {
             for (i in 0 until ledgerArray.length()) {
@@ -161,9 +206,14 @@ object BackupCodec {
                 val settlement = obj.optBoolean("settlement", false)
                 val note = obj.optString("note", "").trim().take(300)
                 val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()).coerceAtLeast(0L)
-                val scope = AccountScope.fromRaw(obj.optString("scope", AccountScope.PERSONAL.name))
+                val scope = readScope(obj)
+                val linkedCash = obj.has("linkedCash") && obj.getBoolean("linkedCash")
+                require(!linkedCash || (version >= 2 && scope == AccountScope.BUSINESS && settlement)) {
+                    "Invalid settlement link."
+                }
                 add(
                     BackupLedgerItem(
+                        linkedCash = linkedCash,
                         contactName = name,
                         contactPhone = phone,
                         direction = direction,
@@ -177,6 +227,9 @@ object BackupCodec {
             }
         }
 
+        require(transactions.size == txArray.length() && ledgerEntries.size == ledgerArray.length()) {
+            "Some backup entries are invalid. No changes were made."
+        }
         require(transactions.isNotEmpty() || ledgerEntries.isNotEmpty()) {
             "Backup file contains no valid entries."
         }

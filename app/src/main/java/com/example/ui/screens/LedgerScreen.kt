@@ -70,6 +70,7 @@ import com.example.data.StatementPngGenerator
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatShortDate
+import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
 import com.example.model.ContactLedgerSummary
@@ -86,6 +87,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun LedgerScreen(
+    businessName: String,
     model: FinanceDashboardUiModel,
     strings: AppStrings,
     onSearchChange: (String) -> Unit,
@@ -105,6 +107,7 @@ fun LedgerScreen(
     if (activeContact != null) {
         BackHandler { selectedContactKey = null }
         ContactLedgerDetailSheet(
+            businessName = businessName,
             contact = activeContact,
             strings = strings,
             language = model.language,
@@ -131,132 +134,132 @@ fun LedgerScreen(
         )
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Receivable vs Payable summary card
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, extended.cardBorder)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Receivable vs Payable summary card
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, extended.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LedgerStatTile(
+                            label = strings.receivableLabel,
+                            amount = formatMoney(model.totalReceivable, model.currency, language = model.language),
+                            subtitle = if (model.activeScope == AccountScope.BUSINESS) strings.customerDue else strings.ledgerGivenDesc,
+                            tint = extended.income,
+                            container = extended.incomeContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.weight(1f)
+                        )
+                        LedgerStatTile(
+                            label = strings.payableLabel,
+                            amount = formatMoney(model.totalPayable, model.currency, language = model.language),
+                            subtitle = if (model.activeScope == AccountScope.BUSINESS) strings.supplierDue else strings.ledgerTakenDesc,
+                            tint = extended.expense,
+                            container = extended.expenseContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = model.filters.ledgerSearchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text(strings.searchContactsPlaceholder) },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Search, contentDescription = strings.searchContactsPlaceholder)
+                    },
+                    trailingIcon = {
+                        if (model.filters.ledgerSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }) {
+                                Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ledger_search_input")
+                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LedgerStatTile(
-                        label = strings.receivableLabel,
-                        amount = formatMoney(model.totalReceivable, model.currency, language = model.language),
-                        subtitle = strings.ledgerGivenDesc,
-                        tint = extended.income,
-                        container = extended.incomeContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.weight(1f)
+                    FilterChip(
+                        selected = model.filters.ledgerFilter == LedgerFilterOption.ALL,
+                        onClick = { onFilterChange(LedgerFilterOption.ALL) },
+                        label = { Text(strings.all) }
                     )
-                    LedgerStatTile(
-                        label = strings.payableLabel,
-                        amount = formatMoney(model.totalPayable, model.currency, language = model.language),
-                        subtitle = strings.ledgerTakenDesc,
-                        tint = extended.expense,
-                        container = extended.expenseContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.weight(1f)
+                    FilterChip(
+                        selected = model.filters.ledgerFilter == LedgerFilterOption.RECEIVABLE,
+                        onClick = { onFilterChange(LedgerFilterOption.RECEIVABLE) },
+                        label = { Text(strings.ledgerReceivableFilter) }
+                    )
+                    FilterChip(
+                        selected = model.filters.ledgerFilter == LedgerFilterOption.PAYABLE,
+                        onClick = { onFilterChange(LedgerFilterOption.PAYABLE) },
+                        label = { Text(strings.ledgerPayableFilter) }
+                    )
+                    FilterChip(
+                        selected = model.filters.ledgerFilter == LedgerFilterOption.SETTLED,
+                        onClick = { onFilterChange(LedgerFilterOption.SETTLED) },
+                        label = { Text(strings.ledgerSettledFilter) }
                     )
                 }
             }
+        }
 
-            OutlinedTextField(
-                value = model.filters.ledgerSearchQuery,
-                onValueChange = onSearchChange,
-                placeholder = { Text(strings.searchContactsPlaceholder) },
-                leadingIcon = {
-                    Icon(Icons.Outlined.Search, contentDescription = strings.searchContactsPlaceholder)
-                },
-                trailingIcon = {
-                    if (model.filters.ledgerSearchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("ledger_search_input")
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = model.filters.ledgerFilter == LedgerFilterOption.ALL,
-                    onClick = { onFilterChange(LedgerFilterOption.ALL) },
-                    label = { Text(strings.all) }
+        if (model.filteredContacts.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Outlined.Handshake,
+                    title = strings.noContactsYet,
+                    subtitle = if (model.activeScope == AccountScope.BUSINESS) strings.businessLedgerHint else strings.noContactsHint
                 )
-                FilterChip(
-                    selected = model.filters.ledgerFilter == LedgerFilterOption.RECEIVABLE,
-                    onClick = { onFilterChange(LedgerFilterOption.RECEIVABLE) },
-                    label = { Text(strings.ledgerReceivableFilter) }
-                )
-                FilterChip(
-                    selected = model.filters.ledgerFilter == LedgerFilterOption.PAYABLE,
-                    onClick = { onFilterChange(LedgerFilterOption.PAYABLE) },
-                    label = { Text(strings.ledgerPayableFilter) }
-                )
-                FilterChip(
-                    selected = model.filters.ledgerFilter == LedgerFilterOption.SETTLED,
-                    onClick = { onFilterChange(LedgerFilterOption.SETTLED) },
-                    label = { Text(strings.ledgerSettledFilter) }
+            }
+        } else {
+            items(
+                count = model.filteredContacts.size,
+                key = { idx -> model.filteredContacts[idx].key }
+            ) { idx ->
+                val contact = model.filteredContacts[idx]
+                ContactLedgerCard(
+                    contact = contact,
+                    strings = strings,
+                    language = model.language,
+                    currency = model.currency,
+                    onClick = { selectedContactKey = contact.key },
+                    onSettleClick = { onSettleContactClick(contact) }
                 )
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (model.filteredContacts.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.Outlined.Handshake,
-                        title = strings.noContactsYet,
-                        subtitle = strings.noContactsHint
-                    )
-                }
-            } else {
-                items(
-                    count = model.filteredContacts.size,
-                    key = { idx -> model.filteredContacts[idx].key }
-                ) { idx ->
-                    val contact = model.filteredContacts[idx]
-                    ContactLedgerCard(
-                        contact = contact,
-                        strings = strings,
-                        language = model.language,
-                        currency = model.currency,
-                        onClick = { selectedContactKey = contact.key },
-                        onSettleClick = { onSettleContactClick(contact) }
-                    )
-                }
-            }
-
-            item {
-                Spacer(Modifier.height(84.dp))
-            }
+        item {
+            Spacer(Modifier.height(84.dp))
         }
     }
 }
@@ -431,6 +434,7 @@ private fun ContactLedgerCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ContactLedgerDetailSheet(
+    businessName: String,
     contact: ContactLedgerSummary,
     strings: AppStrings,
     language: AppLanguage,
@@ -459,7 +463,10 @@ private fun ContactLedgerDetailSheet(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deleteContactTitle) },
-            text = { Text(strings.deleteContactMessage) },
+            text = {
+                val warn = contact.scope == AccountScope.BUSINESS && contact.entries.any { it.settlement }
+                Text(strings.deleteContactMessage + if (warn) " " + strings.cashDelete else "")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -496,6 +503,7 @@ private fun ContactLedgerDetailSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.bookName(contact.scope), style = MaterialTheme.typography.labelMedium)
                     Text(
                         text = contact.contactName,
                         style = MaterialTheme.typography.headlineSmall,
@@ -529,7 +537,9 @@ private fun ContactLedgerDetailSheet(
                                         val bmp = StatementPngGenerator.renderContactStatement(
                                             context = context,
                                             contact = contact,
-                                            accountName = strings.appTitle,
+                                            accountName = if (contact.scope == AccountScope.BUSINESS) {
+                                                businessName.ifBlank { strings.businessBook }
+                                            } else strings.appTitle,
                                             strings = strings,
                                             language = language,
                                             currency = currency
@@ -537,7 +547,7 @@ private fun ContactLedgerDetailSheet(
                                         StatementPngGenerator.saveToCacheAndGetUri(
                                             context = context,
                                             bitmap = bmp,
-                                            fileNamePrefix = "HisabKhata_Ledger_${contact.contactName}"
+                                            fileNamePrefix = "HisabKhata_${contact.scope.name.lowercase()}_Ledger_${contact.contactName}"
                                         )
                                     }
                                 }.onSuccess { uri ->
@@ -732,7 +742,12 @@ private fun ContactLedgerDetailSheet(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (isGiven) strings.ledgerGivenLabel else strings.ledgerTakenLabel,
+                                        text = when {
+                                            entry.settlement && contact.scope == AccountScope.BUSINESS ->
+                                                if (isGiven) strings.cashOut else strings.cashIn
+                                            isGiven -> strings.ledgerGivenLabel
+                                            else -> strings.ledgerTakenLabel
+                                        },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

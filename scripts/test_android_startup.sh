@@ -37,6 +37,22 @@ adb shell wm dismiss-keyguard || true
 adb install -r "$apk"
 adb shell pm path "$package"
 
+# A separate instrumentation APK and explicit target are required for settlement QA.
+if [[ -n "${2:-}" ]]; then
+    [[ "${3:-}" == emulator || "${3:-}" == disposable ]] || exit 1
+    adb install -r -t "$2"
+    adb logcat -c
+    adb shell am instrument -w -r -e class com.example.LiveSettlementTest -e settlementTarget "$3" \
+        "$package.test/androidx.test.runner.AndroidJUnitRunner" > "$work/result" 2>&1 || true
+    adb logcat -d -v raw -s SettlementQA:I FirestoreError:W > "$work/checkpoints"
+    grep -E '^(PASS |FAIL |WAIT |Firestore operation=)' "$work/checkpoints" || true
+    grep -q '^PASS server cleanup verified' "$work/checkpoints"
+    grep -q '^PASS test identity deleted' "$work/checkpoints"
+    grep -q 'OK (1 test)' "$work/result"
+    echo "Firebase settlement test passed ($3)"
+    exit 0
+fi
+
 # Check for rendered Compose content, not just a successful activity start.
 check_start() {
     adb shell am force-stop "$package"
@@ -47,7 +63,7 @@ check_start() {
         if ! adb shell pidof "$package" > /dev/null; then break; fi
         if adb shell uiautomator dump /sdcard/start.xml >/dev/null 2>&1 &&
             adb exec-out cat /sdcard/start.xml > "$work/start.xml" &&
-            grep -q 'Simple, clear personal accounting' "$work/start.xml" &&
+            grep -q 'Personal and business accounts' "$work/start.xml" &&
             grep -q "package=\"$package\"" "$work/start.xml"; then
             sleep 3
             if adb shell pidof "$package" > /dev/null && ! adb logcat -b crash -d | grep -F "Process: $package,"; then

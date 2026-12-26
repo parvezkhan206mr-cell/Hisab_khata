@@ -126,246 +126,258 @@ fun TransactionsScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = filters.searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = {
-                        Text(
-                            text = strings.searchTransactionsPlaceholder,
-                            maxLines = 1
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Search, contentDescription = strings.searchTransactionsPlaceholder)
-                    },
-                    trailingIcon = {
-                        if (filters.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("transactions_search_input")
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (showMoreFilters || filters.categoryFilter != null || filters.paymentFilter != null) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    border = BorderStroke(1.dp, extended.cardBorder),
-                    onClick = { showMoreFilters = !showMoreFilters },
-                    modifier = Modifier.testTag("toggle_more_filters_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FilterList,
-                        contentDescription = strings.categoryLabel,
-                        tint = if (showMoreFilters || filters.categoryFilter != null || filters.paymentFilter != null) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-            }
-
-            // Type & Date Range quick row
-            Row(
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FilterChip(
-                    selected = filters.typeFilter == null,
-                    onClick = { onTypeFilterChange(null) },
-                    label = { Text(strings.all) }
-                )
-                FilterChip(
-                    selected = filters.typeFilter == TransactionType.INCOME,
-                    onClick = {
-                        onTypeFilterChange(
-                            if (filters.typeFilter == TransactionType.INCOME) null else TransactionType.INCOME
-                        )
-                    },
-                    label = { Text(strings.incomeShort) }
-                )
-                FilterChip(
-                    selected = filters.typeFilter == TransactionType.EXPENSE,
-                    onClick = {
-                        onTypeFilterChange(
-                            if (filters.typeFilter == TransactionType.EXPENSE) null else TransactionType.EXPENSE
-                        )
-                    },
-                    label = { Text(strings.expenseShort) }
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = filters.searchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = {
+                            Text(
+                                text = strings.searchTransactionsPlaceholder,
+                                maxLines = 1
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Search, contentDescription = strings.searchTransactionsPlaceholder)
+                        },
+                        trailingIcon = {
+                            if (filters.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchChange("") }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("transactions_search_input")
+                    )
 
-                Spacer(Modifier.width(4.dp))
-
-                DatePresetChip(
-                    label = strings.thisMonth,
-                    selected = filters.dateRangePreset == DateRangePreset.THIS_MONTH,
-                    onClick = { onDatePresetChange(DateRangePreset.THIS_MONTH) }
-                )
-                DatePresetChip(
-                    label = strings.lastMonth,
-                    selected = filters.dateRangePreset == DateRangePreset.LAST_MONTH,
-                    onClick = { onDatePresetChange(DateRangePreset.LAST_MONTH) }
-                )
-                DatePresetChip(
-                    label = strings.last7Days,
-                    selected = filters.dateRangePreset == DateRangePreset.LAST_7_DAYS,
-                    onClick = { onDatePresetChange(DateRangePreset.LAST_7_DAYS) }
-                )
-                DatePresetChip(
-                    label = strings.allTime,
-                    selected = filters.dateRangePreset == DateRangePreset.ALL_TIME,
-                    onClick = { onDatePresetChange(DateRangePreset.ALL_TIME) }
-                )
-                FilterChip(
-                    selected = filters.dateRangePreset == DateRangePreset.CUSTOM,
-                    onClick = { showDateRangeDialog = true },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.CalendarMonth,
-                            contentDescription = strings.customRange,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = {
-                        val label = if (
-                            filters.dateRangePreset == DateRangePreset.CUSTOM &&
-                            filters.customStartMillis != null &&
-                            filters.customEndMillis != null
-                        ) {
-                            "${formatCompactDate(filters.customStartMillis, model.language)} - ${formatCompactDate(filters.customEndMillis, model.language)}"
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (showMoreFilters || filters.categoryFilter != null || filters.paymentFilter != null) {
+                            MaterialTheme.colorScheme.primaryContainer
                         } else {
-                            strings.customRange
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(1.dp, extended.cardBorder),
+                        onClick = { showMoreFilters = !showMoreFilters },
+                        modifier = Modifier.testTag("toggle_more_filters_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FilterList,
+                            contentDescription = strings.categoryLabel,
+                            tint = if (showMoreFilters || filters.categoryFilter != null || filters.paymentFilter != null) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+
+                // Type & Date Range quick row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = filters.typeFilter == null,
+                        onClick = { onTypeFilterChange(null) },
+                        label = { Text(strings.all) }
+                    )
+                    FilterChip(
+                        selected = filters.typeFilter == TransactionType.INCOME,
+                        onClick = {
+                            onTypeFilterChange(
+                                if (filters.typeFilter == TransactionType.INCOME) null else TransactionType.INCOME
+                            )
+                        },
+                        label = { Text(strings.incomeShort) }
+                    )
+                    FilterChip(
+                        selected = filters.typeFilter == TransactionType.EXPENSE,
+                        onClick = {
+                            onTypeFilterChange(
+                                if (filters.typeFilter == TransactionType.EXPENSE) null else TransactionType.EXPENSE
+                            )
+                        },
+                        label = { Text(strings.expenseShort) }
+                    )
+
+                    Spacer(Modifier.width(4.dp))
+
+                    DatePresetChip(
+                        label = strings.thisMonth,
+                        selected = filters.dateRangePreset == DateRangePreset.THIS_MONTH,
+                        onClick = { onDatePresetChange(DateRangePreset.THIS_MONTH) }
+                    )
+                    DatePresetChip(
+                        label = strings.lastMonth,
+                        selected = filters.dateRangePreset == DateRangePreset.LAST_MONTH,
+                        onClick = { onDatePresetChange(DateRangePreset.LAST_MONTH) }
+                    )
+                    DatePresetChip(
+                        label = strings.last7Days,
+                        selected = filters.dateRangePreset == DateRangePreset.LAST_7_DAYS,
+                        onClick = { onDatePresetChange(DateRangePreset.LAST_7_DAYS) }
+                    )
+                    DatePresetChip(
+                        label = strings.allTime,
+                        selected = filters.dateRangePreset == DateRangePreset.ALL_TIME,
+                        onClick = { onDatePresetChange(DateRangePreset.ALL_TIME) }
+                    )
+                    FilterChip(
+                        selected = filters.dateRangePreset == DateRangePreset.CUSTOM,
+                        onClick = { showDateRangeDialog = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarMonth,
+                                contentDescription = strings.customRange,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            val label = if (
+                                filters.dateRangePreset == DateRangePreset.CUSTOM &&
+                                filters.customStartMillis != null &&
+                                filters.customEndMillis != null
+                            ) {
+                                "${formatCompactDate(filters.customStartMillis, model.language)} - ${formatCompactDate(filters.customEndMillis, model.language)}"
+                            } else {
+                                strings.customRange
+                            }
+                            Text(label)
                         }
-                        Text(label)
-                    }
-                )
-            }
-
-            if (showMoreFilters) {
-                // Payment method filter row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${strings.paymentMethodLabel}:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    PaymentMethod.entries.forEach { method ->
-                        FilterChip(
-                            selected = filters.paymentFilter == method,
-                            onClick = {
-                                onPaymentFilterChange(
-                                    if (filters.paymentFilter == method) null else method
-                                )
-                            },
-                            label = { Text(strings.paymentLabel(method)) }
-                        )
-                    }
                 }
 
-                // Category filter row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${strings.categoryLabel}:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TransactionCategory.entries.forEach { cat ->
-                        FilterChip(
-                            selected = filters.categoryFilter == cat,
-                            onClick = {
-                                onCategoryFilterChange(
-                                    if (filters.categoryFilter == cat) null else cat
-                                )
-                            },
-                            label = { Text(strings.categoryLabel(cat)) }
-                        )
-                    }
-                }
-            }
-
-            // Summary strip
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, extended.cardBorder)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${localizeDigits(model.filteredTransactions.size.toString(), model.language)} ${strings.entriesCountSuffix}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                if (showMoreFilters) {
+                    // Payment method filter row
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "+${formatMoney(model.filteredIncome, model.currency, language = model.language)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = extended.income
+                            text = "${strings.paymentMethodLabel}:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        PaymentMethod.entries.forEach { method ->
+                            FilterChip(
+                                selected = filters.paymentFilter == method,
+                                onClick = {
+                                    onPaymentFilterChange(
+                                        if (filters.paymentFilter == method) null else method
+                                    )
+                                },
+                                label = { Text(strings.paymentLabel(method)) }
+                            )
+                        }
+                    }
+
+                    // Category filter row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "-${formatMoney(model.filteredExpense, model.currency, language = model.language)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = extended.expense
+                            text = "${strings.categoryLabel}:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (hasActiveFilter) {
-                            TextButton(
-                                onClick = onClearFilters,
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.testTag("clear_filters_button")
-                            ) {
-                                Text(strings.clearFilters)
+                        val categories = remember(model.activeScope, model.scopedTransactions) {
+                            buildSet {
+                                TransactionType.entries.forEach { addAll(TransactionCategory.forType(it, model.activeScope)) }
+                                model.scopedTransactions.forEach { add(it.parsedCategory()) }
+                            }
+                        }
+                        categories.forEach { cat ->
+                            FilterChip(
+                                selected = filters.categoryFilter == cat,
+                                onClick = {
+                                    onCategoryFilterChange(
+                                        if (filters.categoryFilter == cat) null else cat
+                                    )
+                                },
+                                label = { Text(strings.categoryLabel(cat)) }
+                            )
+                        }
+                    }
+                }
+
+                // Summary strip
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, extended.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${localizeDigits(model.filteredTransactions.size.toString(), model.language)} ${strings.entriesCountSuffix}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "+${formatMoney(model.filteredIncome, model.currency, language = model.language)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = extended.income
+                            )
+                            Text(
+                                text = "-${formatMoney(model.filteredExpense, model.currency, language = model.language)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = extended.expense
+                            )
+                            if (hasActiveFilter) {
+                                TextButton(
+                                    onClick = onClearFilters,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.testTag("clear_filters_button")
+                                ) {
+                                    Text(strings.clearFilters)
+                                }
                             }
                         }
                     }
@@ -373,46 +385,40 @@ fun TransactionsScreen(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (model.filteredTransactions.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.Outlined.ReceiptLong,
-                        title = strings.noTransactionsYet,
-                        subtitle = strings.noTransactionsHint
-                    )
-                }
-            } else {
-                item {
-                    Text(
-                        text = strings.tapToEditHint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-                items(
-                    count = model.filteredTransactions.size,
-                    key = { idx -> model.filteredTransactions[idx].id }
-                ) { idx ->
-                    val tx = model.filteredTransactions[idx]
-                    TransactionRowCard(
-                        transaction = tx,
-                        strings = strings,
-                        language = model.language,
-                        currency = model.currency,
-                        onClick = { onEditTransaction(tx) }
-                    )
-                }
-            }
-
+        if (model.filteredTransactions.isEmpty()) {
             item {
-                Spacer(Modifier.height(84.dp))
+                EmptyStateCard(
+                    icon = Icons.Outlined.ReceiptLong,
+                    title = strings.noTransactionsYet,
+                    subtitle = strings.noTransactionsHint
+                )
             }
+        } else {
+            item {
+                Text(
+                    text = strings.tapToEditHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+            items(
+                count = model.filteredTransactions.size,
+                key = { idx -> model.filteredTransactions[idx].id }
+            ) { idx ->
+                val tx = model.filteredTransactions[idx]
+                TransactionRowCard(
+                    transaction = tx,
+                    strings = strings,
+                    language = model.language,
+                    currency = model.currency,
+                    onClick = { onEditTransaction(tx) }
+                )
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(84.dp))
         }
     }
 }
