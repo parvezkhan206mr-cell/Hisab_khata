@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatShortDate
@@ -787,6 +788,27 @@ fun SettleContactDialog(
     onConfirmSettle: (Double, String) -> Unit,
     language: AppLanguage = AppLanguage.EN
 ) {
+    Dialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            SettlementForm(contact, isBusy, strings, currency, onDismiss, onConfirmSettle, language)
+        }
+    }
+}
+
+@Composable
+internal fun SettlementForm(
+    contact: ContactLedgerSummary,
+    isBusy: Boolean,
+    strings: AppStrings,
+    currency: AppCurrency,
+    onDismiss: () -> Unit,
+    onConfirmSettle: (Double, String) -> Unit,
+    language: AppLanguage
+) {
     val maxDue = MoneyMath.absValue(contact.netBalance)
     var amountText by remember(contact) {
         mutableStateOf(
@@ -796,47 +818,53 @@ fun SettleContactDialog(
     var note by remember { mutableStateOf(strings.settlementBadge) }
     var amountError by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("${strings.bookName(contact.scope)} · ${contact.contactName}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "${if (MoneyMath.isPositive(contact.netBalance)) strings.youWillGet else strings.youOwe}: ${formatMoney(maxDue, currency, language = language)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (contact.scope == AccountScope.BUSINESS) {
-                    Text(
-                        text = cashPreview(MoneyMath.isPositive(contact.netBalance), amountText, currency, language, strings),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("settlement_cash_preview")
-                    )
-                }
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { raw ->
-                        amountText = sanitizeAmountInput(raw)
-                        amountError = false
-                    },
-                    label = { Text(strings.amountLabel) },
-                    prefix = { Text("${currency.symbol} ") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = amountError,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("settlement_amount")
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { if (it.length <= 300) note = it },
-                    label = { Text(strings.noteLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "${strings.bookName(contact.scope)} · ${contact.contactName}",
+            style = MaterialTheme.typography.titleLarge
+        )
+        Text(
+            text = "${if (MoneyMath.isPositive(contact.netBalance)) strings.youWillGet else strings.youOwe}: ${formatMoney(maxDue, currency, language = language)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (contact.scope == AccountScope.BUSINESS) {
+            Text(
+                text = cashPreview(MoneyMath.isPositive(contact.netBalance), amountText, currency, language, strings),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("settlement_cash_preview")
+            )
+        }
+        OutlinedTextField(
+            value = amountText,
+            onValueChange = { raw ->
+                amountText = sanitizeAmountInput(raw)
+                amountError = false
+            },
+            label = { Text(strings.amountLabel) },
+            prefix = { Text("${currency.symbol} ") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            isError = amountError,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("settlement_amount")
+        )
+        OutlinedTextField(
+            value = note,
+            onValueChange = { if (it.length <= 300) note = it },
+            label = { Text(strings.noteLabel) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(enabled = !isBusy, onClick = onDismiss) { Text(strings.cancel) }
             Button(
                 enabled = !isBusy,
                 modifier = Modifier.testTag("confirm_settlement"),
@@ -851,13 +879,8 @@ fun SettleContactDialog(
             ) {
                 Text(strings.confirm)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.cancel)
-            }
         }
-    )
+    }
 }
 
 private fun cashPreview(

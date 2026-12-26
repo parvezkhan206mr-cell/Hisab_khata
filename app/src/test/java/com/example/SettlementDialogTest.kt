@@ -12,7 +12,7 @@ import com.example.model.AppLanguage
 import com.example.model.LedgerEntryDoc
 import com.example.ui.DashboardCalculator
 import com.example.ui.FilterPreferences
-import com.example.ui.screens.SettleContactDialog
+import com.example.ui.screens.SettlementForm
 import com.example.ui.theme.HisabKhataTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,7 +33,7 @@ class SettlementDialogTest {
         var saved: Double? = null
         compose.setContent {
             HisabKhataTheme(business = true) {
-                SettleContactDialog(
+                SettlementForm(
                     contact = model.contacts.single(), isBusy = false, strings = stringsFor(AppLanguage.BN),
                     currency = AppCurrency.BDT, language = AppLanguage.BN, onDismiss = {},
                     onConfirmSettle = { amount, _ -> saved = amount }
@@ -48,5 +48,20 @@ class SettlementDialogTest {
         compose.onNodeWithTag("settlement_cash_preview").assertTextContains("নগদ বাড়বে · ৳২৫")
         compose.onNodeWithTag("confirm_settlement").performClick()
         compose.runOnIdle { assertEquals(25.0, saved!!, 0.0) }
+    }
+
+    @Test fun businessPaymentShowsTheCashDecrease() {
+        val due = LedgerEntryDoc(id = "bill", contactName = "B", direction = "TAKEN", amount = 55.5, scope = "BUSINESS")
+        val model = DashboardCalculator.build(null, emptyList(), listOf(due), FilterPreferences(activeScope = AccountScope.BUSINESS))
+        compose.setContent {
+            HisabKhataTheme(business = true) {
+                SettlementForm(
+                    contact = model.contacts.single(), isBusy = false, strings = stringsFor(AppLanguage.EN),
+                    currency = AppCurrency.BDT, language = AppLanguage.EN, onDismiss = {},
+                    onConfirmSettle = { _, _ -> }
+                )
+            }
+        }
+        compose.onNodeWithTag("settlement_cash_preview").assertTextContains("Cash will decrease · ৳55.50")
     }
 }
