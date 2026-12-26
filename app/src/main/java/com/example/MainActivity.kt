@@ -124,6 +124,7 @@ import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
 import com.example.model.TransactionType
 import com.example.model.UiState
+import com.example.model.settlementEntryId
 import com.example.ui.DashboardPeriodMode
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.FinanceViewModel
@@ -520,6 +521,7 @@ private fun MainLedgerApp(
             StatusFeedback.ENTRY_SAVED -> strings.entrySavedSuccess
             StatusFeedback.ENTRY_DELETED -> strings.entryDeletedSuccess
             StatusFeedback.SETTLEMENT_SAVED -> strings.settlementSavedSuccess
+            StatusFeedback.CASH_SETTLEMENT_SAVED -> strings.cashSaved
             StatusFeedback.DATA_CLEARED -> strings.dataClearedSuccess
             StatusFeedback.SYNC_SUCCESS -> strings.syncSuccess
             StatusFeedback.BACKUP_EXPORTED -> strings.backupExportSuccess
@@ -679,6 +681,19 @@ private fun MainLedgerApp(
         )
     }
 
+    fun editTransaction(tx: TransactionDoc) {
+        val entryId = tx.settlementEntryId()
+        if (entryId == null) {
+            editingTransaction = tx
+            showTransactionSheet = true
+        } else {
+            // A settlement is edited through the ledger, even when opened from cash history.
+            val entry = model?.scopedLedgerEntries?.firstOrNull { it.id == entryId } ?: return
+            editingLedgerEntry = entry
+            showLedgerSheet = true
+        }
+    }
+
     if (showTransactionSheet && model != null) {
         AddEditTransactionSheet(
             existing = editingTransaction,
@@ -721,6 +736,9 @@ private fun MainLedgerApp(
     if (showLedgerSheet && model != null) {
         AddEditLedgerEntrySheet(
             existing = editingLedgerEntry,
+            linkedCash = editingLedgerEntry?.id?.let { id ->
+                model.scopedTransactions.any { it.settlementEntryId() == id }
+            } == true,
             prefillName = prefillLedgerName,
             prefillPhone = prefillLedgerPhone,
             prefillDirection = prefillLedgerDirection,
@@ -767,6 +785,7 @@ private fun MainLedgerApp(
     if (settlingContact != null && model != null) {
         SettleContactDialog(
             contact = settlingContact!!,
+            isBusy = isBusy,
             strings = strings,
             currency = model.currency,
             language = model.language,
@@ -793,7 +812,7 @@ private fun MainLedgerApp(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        text = "• ${payload.transactions.size} ${strings.transactionsCountSuffix}\n• ${payload.ledgerEntries.size} ${strings.ledgerEntriesCountSuffix}",
+                        text = "• ${payload.transactionCount} ${strings.transactionsCountSuffix}\n• ${payload.ledgerEntries.size} ${strings.ledgerEntriesCountSuffix}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1314,10 +1333,7 @@ private fun MainLedgerApp(
                                         onOpenStatement = { showStatementSheet = true },
                                         onEditBudget = { showBudgetDialog = true },
                                         onEditSavingsGoal = { showSavingsGoalDialog = true },
-                                        onEditTransaction = { tx ->
-                                            editingTransaction = tx
-                                            showTransactionSheet = true
-                                        },
+                                        onEditTransaction = ::editTransaction,
                                         onSeeAllTransactions = { currentTab = AppTab.TRANSACTIONS },
                                         onOpenLedgerTab = { currentTab = AppTab.LEDGER }
                                     )
@@ -1332,10 +1348,7 @@ private fun MainLedgerApp(
                                         onDatePresetChange = viewModel::updateDateRangePreset,
                                         onCustomDateRangeSelected = viewModel::setCustomDateRange,
                                         onClearFilters = viewModel::clearTransactionFilters,
-                                        onEditTransaction = { tx ->
-                                            editingTransaction = tx
-                                            showTransactionSheet = true
-                                        }
+                                        onEditTransaction = ::editTransaction
                                     )
 
                                     AppTab.LEDGER -> LedgerScreen(

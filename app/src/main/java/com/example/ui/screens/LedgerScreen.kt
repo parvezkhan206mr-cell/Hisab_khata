@@ -463,7 +463,10 @@ private fun ContactLedgerDetailSheet(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deleteContactTitle) },
-            text = { Text(strings.deleteContactMessage) },
+            text = {
+                val warn = contact.scope == AccountScope.BUSINESS && contact.entries.any { it.settlement }
+                Text(strings.deleteContactMessage + if (warn) " " + strings.cashDelete else "")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -739,7 +742,12 @@ private fun ContactLedgerDetailSheet(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (isGiven) strings.ledgerGivenLabel else strings.ledgerTakenLabel,
+                                        text = when {
+                                            entry.settlement && contact.scope == AccountScope.BUSINESS ->
+                                                if (isGiven) strings.cashOut else strings.cashIn
+                                            isGiven -> strings.ledgerGivenLabel
+                                            else -> strings.ledgerTakenLabel
+                                        },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

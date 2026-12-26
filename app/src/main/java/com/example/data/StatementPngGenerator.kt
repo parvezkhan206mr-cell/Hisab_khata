@@ -33,6 +33,7 @@ import com.example.model.MoneyMath
 import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
 import com.example.model.TransactionType
+import com.example.model.settlementEntryId
 import java.io.File
 import java.io.FileOutputStream
 
@@ -609,7 +610,9 @@ object StatementPngGenerator {
                 val amtColor = if (isIncome) COLOR_INCOME else COLOR_EXPENSE
                 val amtText = formatMoney(tx.amount, currency, showSign = true, isPositive = isIncome, language = language)
                 val dateText = formatCompactDate(tx.dateMillis, language)
-                val catText = strings.categoryLabel(tx.parsedCategory())
+                val catText = if (tx.settlementEntryId() != null) {
+                    if (tx.parsedType() == TransactionType.INCOME) strings.cashIn else strings.cashOut
+                } else strings.categoryLabel(tx.parsedCategory())
                 val methodText = strings.paymentLabel(tx.parsedPaymentMethod())
                 val noteText = tx.note.ifBlank { "—" }
 

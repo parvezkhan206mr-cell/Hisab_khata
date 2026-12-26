@@ -209,6 +209,15 @@ sealed class AppStrings {
     abstract val businessName: String
     abstract val businessNote: String
     abstract val businessDuesHint: String
+    abstract val cashIn: String
+    abstract val cashOut: String
+    abstract val cashIncrease: String
+    abstract val cashDecrease: String
+    abstract val cashSaved: String
+    abstract val cashUnlink: String
+    abstract val cashDelete: String
+    abstract val legacySettlement: String
+    abstract val cashUpdated: String
     abstract val customerDue: String
     abstract val supplierDue: String
     abstract val noBookRecords: String
@@ -501,7 +510,16 @@ object EnStrings : AppStrings() {
     override val otherIncome = "Other income"
     override val businessName = "Business name"
     override val businessNote = "Item, invoice or order number"
-    override val businessDuesHint = "Dues and settlements are tracked separately. Record cash received or paid in transactions."
+    override val businessDuesHint = "Only settlements update cash. Adding a due leaves cash unchanged."
+    override val cashIn = "Cash received"
+    override val cashOut = "Cash paid"
+    override val cashIncrease = "Cash will increase"
+    override val cashDecrease = "Cash will decrease"
+    override val cashSaved = "Settlement and cash transaction saved"
+    override val cashUnlink = "Saving this change will remove the linked cash transaction."
+    override val cashDelete = "Linked cash transactions will also be deleted."
+    override val legacySettlement = "This older settlement has no linked cash transaction. Editing it will not add one."
+    override val cashUpdated = "Changes here also update the linked cash transaction."
     override val customerDue = "Customer dues"
     override val supplierDue = "Supplier dues"
     override val noBookRecords = "No records for this book. Switch books and try again."
@@ -785,7 +803,16 @@ object BnStrings : AppStrings() {
     override val otherIncome = "অন্যান্য আয়"
     override val businessName = "ব্যবসার নাম"
     override val businessNote = "পণ্য, চালান বা অর্ডার নম্বর"
-    override val businessDuesHint = "দেনা-পাওনা ও পরিশোধের হিসাব আলাদা থাকে। টাকা পেলে বা দিলে লেনদেনেও লিখুন।"
+    override val businessDuesHint = "শুধু পরিশোধ করলে নগদ হিসাব বদলাবে। নতুন বাকি লিখলে নগদ বদলাবে না।"
+    override val cashIn = "পাওনা আদায়"
+    override val cashOut = "দেনা পরিশোধ"
+    override val cashIncrease = "নগদ বাড়বে"
+    override val cashDecrease = "নগদ কমবে"
+    override val cashSaved = "পরিশোধ ও নগদ লেনদেন সংরক্ষিত হয়েছে"
+    override val cashUnlink = "এই পরিবর্তন সেভ করলে সংশ্লিষ্ট নগদ লেনদেন মুছে যাবে।"
+    override val cashDelete = "সংশ্লিষ্ট নগদ লেনদেনও মুছে যাবে।"
+    override val legacySettlement = "এই পুরোনো পরিশোধের সঙ্গে নগদ এন্ট্রি যুক্ত নেই। সম্পাদনা করলে নতুন নগদ এন্ট্রি যোগ হবে না।"
+    override val cashUpdated = "এখানে পরিবর্তন করলে সংশ্লিষ্ট নগদ লেনদেনও আপডেট হবে।"
     override val customerDue = "ক্রেতার কাছে পাওনা"
     override val supplierDue = "সরবরাহকারীকে দেনা"
     override val noBookRecords = "এই খাতার কোনো এন্ট্রি নেই। অন্য খাতা বেছে আবার চেষ্টা করুন।"

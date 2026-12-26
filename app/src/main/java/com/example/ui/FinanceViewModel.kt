@@ -23,6 +23,7 @@ import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.model.UserProfileDoc
 import com.example.model.WalletBalanceSummary
+import com.example.model.settlementEntryId
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -121,6 +122,7 @@ enum class StatusFeedback {
     ENTRY_SAVED,
     ENTRY_DELETED,
     SETTLEMENT_SAVED,
+    CASH_SETTLEMENT_SAVED,
     DATA_CLEARED,
     SYNC_SUCCESS,
     BACKUP_EXPORTED,
@@ -376,7 +378,10 @@ class FinanceViewModel(
         onComplete: () -> Unit
     ) {
         val book = activeBook() ?: return
-        if (book.activeScope != scope || (!existingId.isNullOrBlank() && book.scopedTransactions.none { it.id == existingId })) return
+        if (book.activeScope != scope || _isBusy.value) return
+        if (!existingId.isNullOrBlank() && book.scopedTransactions.none {
+                it.id == existingId && it.settlementEntryId() == null
+            }) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (existingId.isNullOrBlank()) {
@@ -397,7 +402,7 @@ class FinanceViewModel(
     }
 
     fun deleteTransaction(transactionId: String, onComplete: () -> Unit = {}) {
-        if (activeBook()?.scopedTransactions?.any { it.id == transactionId } != true) return
+        if (activeBook()?.scopedTransactions?.any { it.id == transactionId && it.settlementEntryId() == null } != true) return
         viewModelScope.launch {
             _isBusy.value = true
             repository.deleteTransaction(currentUserId, transactionId)
@@ -425,22 +430,28 @@ class FinanceViewModel(
         onComplete: () -> Unit
     ) {
         val book = activeBook() ?: return
-        if (book.activeScope != scope || (!existingId.isNullOrBlank() && book.scopedLedgerEntries.none { it.id == existingId })) return
+        if (book.activeScope != scope || _isBusy.value) return
+        val previous = if (existingId == null) null else {
+            book.scopedLedgerEntries.firstOrNull { it.id == existingId } ?: return
+        }
+        val linked = previous != null && book.scopedTransactions.any { it.settlementEntryId() == previous.id }
+        val entry = LedgerEntryDoc(
+            id = existingId.orEmpty(), userId = currentUserId, contactName = contactName,
+            contactPhone = contactPhone, direction = direction.name, settlement = settlement,
+            amount = amount, note = note, dateMillis = dateMillis, scope = scope.name
+        )
+        _isBusy.value = true
         viewModelScope.launch {
-            _isBusy.value = true
-            val result = if (existingId.isNullOrBlank()) {
-                repository.addLedgerEntry(
-                    currentUserId, contactName, contactPhone, direction, settlement, amount, note, dateMillis, scope
-                )
-            } else {
-                repository.updateLedgerEntry(
-                    currentUserId, existingId, contactName, contactPhone, direction, settlement, amount, note, dateMillis
-                )
-            }
+            val result = repository.saveLedgerEntry(currentUserId, entry, previous, linked)
             _isBusy.value = false
             result
                 .onSuccess {
-                    _feedback.value = if (settlement) StatusFeedback.SETTLEMENT_SAVED else StatusFeedback.ENTRY_SAVED
+                    _feedback.value = when {
+                        !settlement -> StatusFeedback.ENTRY_SAVED
+                        scope == AccountScope.BUSINESS && (linked || previous?.settlement != true) ->
+                            StatusFeedback.CASH_SETTLEMENT_SAVED
+                        else -> StatusFeedback.SETTLEMENT_SAVED
+                    }
                     onComplete()
                 }
                 .onFailure { err ->
@@ -468,10 +479,10 @@ class FinanceViewModel(
     }
 
     fun deleteLedgerEntry(entryId: String, onComplete: () -> Unit = {}) {
-        if (activeBook()?.scopedLedgerEntries?.any { it.id == entryId } != true) return
+        val entry = activeBook()?.scopedLedgerEntries?.firstOrNull { it.id == entryId } ?: return
         viewModelScope.launch {
             _isBusy.value = true
-            repository.deleteLedgerEntry(currentUserId, entryId)
+            repository.deleteLedgerEntries(currentUserId, listOf(entry))
                 .onSuccess {
                     _feedback.value = StatusFeedback.ENTRY_DELETED
                     onComplete()
@@ -487,7 +498,7 @@ class FinanceViewModel(
         if (activeBook()?.contacts?.contains(contact) != true) return
         viewModelScope.launch {
             _isBusy.value = true
-            repository.deleteContactLedger(currentUserId, contact.entries.map { it.id })
+            repository.deleteLedgerEntries(currentUserId, contact.entries)
                 .onSuccess {
                     _feedback.value = StatusFeedback.ENTRY_DELETED
                     onComplete()

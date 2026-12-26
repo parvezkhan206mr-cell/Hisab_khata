@@ -63,6 +63,8 @@ import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
 import com.example.model.ContactLedgerSummary
+import com.example.model.CashChange
+import com.example.model.cashChange
 import com.example.model.LedgerDirection
 import com.example.model.LedgerEntryDoc
 import com.example.model.MoneyMath
@@ -448,6 +450,7 @@ fun AddEditTransactionSheet(
 @Composable
 fun AddEditLedgerEntrySheet(
     existing: LedgerEntryDoc?,
+    linkedCash: Boolean,
     prefillName: String,
     prefillPhone: String,
     prefillDirection: LedgerDirection,
@@ -484,6 +487,17 @@ fun AddEditLedgerEntrySheet(
     }
     var settlement by remember(existing) {
         mutableStateOf(existing?.settlement ?: false)
+    }
+    val business = accountScope == AccountScope.BUSINESS
+    val receivableDirection = if (business && settlement) LedgerDirection.TAKEN else LedgerDirection.GIVEN
+    val payableDirection = if (business && settlement) LedgerDirection.GIVEN else LedgerDirection.TAKEN
+    val change = cashChange(accountScope, existing?.settlement == true, settlement, linkedCash)
+    fun toggleSettlement(checked: Boolean) {
+        if (business && checked != settlement) {
+            // Receivables are GIVEN and settle as TAKEN. Payables work in reverse.
+            direction = if (direction == LedgerDirection.GIVEN) LedgerDirection.TAKEN else LedgerDirection.GIVEN
+        }
+        settlement = checked
     }
     var amountText by remember(existing) {
         mutableStateOf(
@@ -525,7 +539,7 @@ fun AddEditLedgerEntrySheet(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deleteConfirmTitle) },
-            text = { Text(strings.deleteConfirmMessage) },
+            text = { Text(strings.deleteConfirmMessage + if (linkedCash) " " + strings.cashDelete else "") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -570,7 +584,7 @@ fun AddEditLedgerEntrySheet(
                     )
                 }
                 if (existing != null) {
-                    IconButton(onClick = { showDeleteConfirm = true }) {
+                    IconButton(enabled = !isBusy, onClick = { showDeleteConfirm = true }) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = strings.deleteEntry,
@@ -581,30 +595,58 @@ fun AddEditLedgerEntrySheet(
             }
 
             Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .testTag("ledger_settlement_toggle")
+                    .clickable { toggleSettlement(!settlement) }
+            ) {
+                Checkbox(checked = settlement, onCheckedChange = ::toggleSettlement)
+                Text(
+                    text = strings.markSettlement,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TypeToggleButton(
-                    label = if (accountScope == AccountScope.BUSINESS) strings.receivableLabel else strings.ledgerGivenLabel,
-                    selected = direction == LedgerDirection.GIVEN,
+                    label = when {
+                        !business -> strings.ledgerGivenLabel
+                        settlement -> strings.cashIn
+                        else -> strings.receivableLabel
+                    },
+                    selected = direction == receivableDirection,
                     activeColor = extended.income,
                     activeContainer = extended.incomeContainer,
-                    onClick = { direction = LedgerDirection.GIVEN },
+                    onClick = { direction = receivableDirection },
                     modifier = Modifier.weight(1f)
                 )
                 TypeToggleButton(
-                    label = if (accountScope == AccountScope.BUSINESS) strings.payableLabel else strings.ledgerTakenLabel,
-                    selected = direction == LedgerDirection.TAKEN,
+                    label = when {
+                        !business -> strings.ledgerTakenLabel
+                        settlement -> strings.cashOut
+                        else -> strings.payableLabel
+                    },
+                    selected = direction == payableDirection,
                     activeColor = extended.expense,
                     activeContainer = extended.expenseContainer,
-                    onClick = { direction = LedgerDirection.TAKEN },
+                    onClick = { direction = payableDirection },
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            if (accountScope == AccountScope.BUSINESS) {
+            if (business) {
                 Text(
-                    text = strings.businessDuesHint,
+                    text = when (change) {
+                        CashChange.CREATE -> cashPreview(direction == LedgerDirection.TAKEN, amountText, currency, language, strings)
+                        CashChange.UPDATE -> strings.cashUpdated
+                        CashChange.REMOVE -> strings.cashUnlink
+                        CashChange.NONE -> if (settlement) strings.legacySettlement else strings.businessDuesHint
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -684,20 +726,6 @@ fun AddEditLedgerEntrySheet(
             )
 
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { settlement = !settlement }
-            ) {
-                Checkbox(checked = settlement, onCheckedChange = { settlement = it })
-                Text(
-                    text = strings.markSettlement,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-
-            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -752,6 +780,7 @@ fun AddEditLedgerEntrySheet(
 @Composable
 fun SettleContactDialog(
     contact: ContactLedgerSummary,
+    isBusy: Boolean,
     strings: AppStrings,
     currency: AppCurrency,
     onDismiss: () -> Unit,
@@ -778,7 +807,12 @@ fun SettleContactDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (contact.scope == AccountScope.BUSINESS) {
-                    Text(strings.businessDuesHint, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = cashPreview(MoneyMath.isPositive(contact.netBalance), amountText, currency, language, strings),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("settlement_cash_preview")
+                    )
                 }
                 OutlinedTextField(
                     value = amountText,
@@ -791,7 +825,7 @@ fun SettleContactDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = amountError,
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("settlement_amount")
                 )
                 OutlinedTextField(
                     value = note,
@@ -804,6 +838,8 @@ fun SettleContactDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isBusy,
+                modifier = Modifier.testTag("confirm_settlement"),
                 onClick = {
                     val parsed = parseAmountInput(amountText)
                     if (parsed == null || parsed > maxDue) {
@@ -822,6 +858,14 @@ fun SettleContactDialog(
             }
         }
     )
+}
+
+private fun cashPreview(
+    received: Boolean, input: String, currency: AppCurrency, language: AppLanguage, strings: AppStrings
+): String {
+    val label = if (received) strings.cashIncrease else strings.cashDecrease
+    val amount = parseAmountInput(input) ?: return label
+    return "$label · ${formatMoney(amount, currency, language = language)}"
 }
 
 @Composable
