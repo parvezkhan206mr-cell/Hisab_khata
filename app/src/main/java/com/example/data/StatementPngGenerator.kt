@@ -26,6 +26,7 @@ import com.example.i18n.localizeDigits
 import com.example.model.AccountScope
 import com.example.model.AppCurrency
 import com.example.model.AppLanguage
+import com.example.model.BusinessTotals
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
 import com.example.model.MoneyMath
@@ -111,7 +112,7 @@ object StatementPngGenerator {
         val topCategories = data.categoryBreakdown.take(6)
 
         val headerHeight = 250
-        val summaryHeight = 310
+        val summaryHeight = if (data.scope == AccountScope.BUSINESS) 468 else 310
         val categorySectionHeight = if (topCategories.isEmpty()) 0 else 86 + topCategories.size * 58
         val tableHeaderHeight = 104
         val rowHeight = 76
@@ -146,6 +147,23 @@ object StatementPngGenerator {
 
         // 2x3 summary grid (Opening, Income, Expense, Closing, Receivable, Payable)
         y = drawSummaryGrid(canvas, y, data, strings, language, currency)
+        if (data.scope == AccountScope.BUSINESS) {
+            val totals = BusinessTotals.from(data.transactions)
+            val width = (CONTENT_WIDTH - 32f) / 3f
+            val rows = listOf(
+                strings.quickSale to totals.sales,
+                strings.stockPurchases to totals.purchases,
+                strings.otherSpending to totals.otherExpenses
+            )
+            rows.forEachIndexed { index, (label, amount) ->
+                drawStatCard(
+                    canvas, PADDING + index * (width + 16f), y + 16f, width, 142f, label,
+                    formatMoney(amount, currency, language = language),
+                    if (index == 0) COLOR_INCOME else COLOR_EXPENSE, COLOR_CARD
+                )
+            }
+            y += 158f
+        }
         y += 24f
 
         // Expense category breakdown
@@ -200,7 +218,7 @@ object StatementPngGenerator {
         val title = if (language == AppLanguage.BN) {
             "বাকি খাতা স্টেটমেন্ট"
         } else {
-            "Personal Ledger Statement"
+            "Ledger Statement"
         }
         val subtitle = buildString {
             append(contact.contactName)
@@ -214,7 +232,7 @@ object StatementPngGenerator {
             title = title,
             subtitle = subtitle,
             accountLine = accountName.ifBlank { strings.appTitle },
-            scopeBadge = strings.tabLedger,
+            scopeBadge = strings.bookName(contact.scope),
             generatedText = formatDateTime(now, language)
         )
 

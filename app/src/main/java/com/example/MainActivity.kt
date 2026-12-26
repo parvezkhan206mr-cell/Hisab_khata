@@ -120,6 +120,7 @@ import com.example.model.AppCurrency
 import com.example.model.ContactLedgerSummary
 import com.example.model.LedgerDirection
 import com.example.model.LedgerEntryDoc
+import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
 import com.example.model.TransactionType
 import com.example.model.UiState
@@ -128,6 +129,7 @@ import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.FinanceViewModel
 import com.example.ui.StatusFeedback
 import com.example.ui.components.AdBanner
+import com.example.ui.components.BookSwitcher
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.screens.AddEditLedgerEntrySheet
 import com.example.ui.screens.AddEditTransactionSheet
@@ -201,7 +203,7 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.DARK -> true
             }
-            HisabKhataTheme(darkTheme = darkTheme) {
+            HisabKhataTheme(darkTheme = darkTheme, business = prefsState.accountScope == AccountScope.BUSINESS) {
                 AppNavigation(premiumPrefs = premiumPrefs)
             }
         }
@@ -380,28 +382,39 @@ private fun MainLedgerApp(
     val feedback by viewModel.feedback.collectAsStateWithLifecycle()
     val errorBanner by viewModel.errorBanner.collectAsStateWithLifecycle()
 
+    val model = (uiState as? UiState.Success<FinanceDashboardUiModel>)?.data
+    val book = model?.activeScope ?: prefsState.accountScope
+    val plan = prefsState.planFor(book)
+
+    fun selectBook(next: AccountScope) {
+        if (isBusy || next == book) return
+        viewModel.setAccountScope(next)
+        premiumPrefs.setAccountScope(next)
+    }
+
     var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
-    var showTransactionSheet by remember { mutableStateOf(false) }
-    var editingTransaction by remember { mutableStateOf<TransactionDoc?>(null) }
-    var initialTransactionType by remember { mutableStateOf(TransactionType.EXPENSE) }
+    var showTransactionSheet by remember(book) { mutableStateOf(false) }
+    var editingTransaction by remember(book) { mutableStateOf<TransactionDoc?>(null) }
+    var initialCategory by remember(book) { mutableStateOf<TransactionCategory?>(null) }
+    var initialTransactionType by remember(book) { mutableStateOf(TransactionType.EXPENSE) }
 
-    var showLedgerSheet by remember { mutableStateOf(false) }
-    var editingLedgerEntry by remember { mutableStateOf<LedgerEntryDoc?>(null) }
-    var prefillLedgerName by remember { mutableStateOf("") }
-    var prefillLedgerPhone by remember { mutableStateOf("") }
-    var prefillLedgerDirection by remember { mutableStateOf(LedgerDirection.GIVEN) }
+    var showLedgerSheet by remember(book) { mutableStateOf(false) }
+    var editingLedgerEntry by remember(book) { mutableStateOf<LedgerEntryDoc?>(null) }
+    var prefillLedgerName by remember(book) { mutableStateOf("") }
+    var prefillLedgerPhone by remember(book) { mutableStateOf("") }
+    var prefillLedgerDirection by remember(book) { mutableStateOf(LedgerDirection.GIVEN) }
 
-    var settlingContact by remember { mutableStateOf<ContactLedgerSummary?>(null) }
+    var settlingContact by remember(book) { mutableStateOf<ContactLedgerSummary?>(null) }
     var showSettingsSheet by remember { mutableStateOf(false) }
-    var showPrivacyPolicySheet by remember { mutableStateOf(false) }
-    var showReferralSheet by remember { mutableStateOf(false) }
-    var showBudgetDialog by remember { mutableStateOf(false) }
-    var showSavingsGoalDialog by remember { mutableStateOf(false) }
-    var showStatementSheet by remember { mutableStateOf(false) }
-    var showSetPinDialog by remember { mutableStateOf(false) }
-    var showDeleteReauth by remember { mutableStateOf(false) }
-    var pendingSavePngBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var pendingRestore by remember { mutableStateOf<BackupPayload?>(null) }
+    var showPrivacyPolicySheet by remember(book) { mutableStateOf(false) }
+    var showReferralSheet by remember(book) { mutableStateOf(false) }
+    var showBudgetDialog by remember(book) { mutableStateOf(false) }
+    var showSavingsGoalDialog by remember(book) { mutableStateOf(false) }
+    var showStatementSheet by remember(book) { mutableStateOf(false) }
+    var showSetPinDialog by remember(book) { mutableStateOf(false) }
+    var showDeleteReauth by remember(book) { mutableStateOf(false) }
+    var pendingSavePngBitmap by remember(book) { mutableStateOf<Bitmap?>(null) }
+    var pendingRestore by remember(book) { mutableStateOf<BackupPayload?>(null) }
     val referralCode = remember(currentUserId) { PremiumPreferences.buildReferralCode(currentUserId) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -416,7 +429,6 @@ private fun MainLedgerApp(
         BackHandler { currentTab = AppTab.DASHBOARD }
     }
 
-    val model = (uiState as? UiState.Success<FinanceDashboardUiModel>)?.data
     val language = model?.language ?: com.example.model.AppLanguage.EN
     LaunchedEffect(language) { lockLanguage = language }
     val strings = stringsFor(language)
@@ -456,11 +468,13 @@ private fun MainLedgerApp(
                         ?: error("Could not open selected file.")
                     stream.use { readBoundedUtf8(it, maxChars = 10_000_000) }
                 }
-                BackupCodec.decode(raw).getOrThrow()
+                BackupCodec.decode(raw).getOrThrow().forScope(book)
             }.onSuccess { payload ->
                 showSettingsSheet = false
-                pendingRestore = payload
+                if (payload == null) viewModel.notifyBackupError(latestStrings.noBookRecords)
+                else pendingRestore = payload
             }.onFailure { err ->
+                showSettingsSheet = false
                 viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
             }
         }
@@ -586,12 +600,12 @@ private fun MainLedgerApp(
 
     if (showBudgetDialog && model != null) {
         BudgetLimitDialog(
-            currentBudget = prefsState.monthlyBudget,
+            currentBudget = plan.monthlyBudget,
             currency = model.currency,
             strings = strings,
             onDismiss = { showBudgetDialog = false },
             onSave = { newBudget ->
-                premiumPrefs.setMonthlyBudget(newBudget)
+                premiumPrefs.setMonthlyBudget(book, newBudget)
                 showBudgetDialog = false
             }
         )
@@ -599,13 +613,13 @@ private fun MainLedgerApp(
 
     if (showSavingsGoalDialog && model != null) {
         SavingsGoalDialog(
-            currentName = prefsState.savingsGoalName,
-            currentTarget = prefsState.savingsGoalTarget,
+            currentName = plan.savingsGoalName,
+            currentTarget = plan.savingsGoalTarget,
             currency = model.currency,
             strings = strings,
             onDismiss = { showSavingsGoalDialog = false },
             onSave = { name, target ->
-                premiumPrefs.setSavingsGoal(name, target)
+                premiumPrefs.setSavingsGoal(book, name, target)
                 showSavingsGoalDialog = false
             }
         )
@@ -632,8 +646,8 @@ private fun MainLedgerApp(
             transactions = model.scopedTransactions,
             totalReceivable = model.totalReceivable,
             totalPayable = model.totalPayable,
-            accountName = userDisplayName,
-            accountEmail = userEmail,
+            accountName = if (book == AccountScope.BUSINESS) prefsState.businessName.ifBlank { strings.businessBook } else userDisplayName,
+            accountEmail = if (book == AccountScope.BUSINESS) "" else userEmail,
             scope = model.activeScope,
             strings = strings,
             language = model.language,
@@ -673,6 +687,7 @@ private fun MainLedgerApp(
             currency = model.currency,
             isBusy = isBusy,
             initialType = initialTransactionType,
+            initialCategory = initialCategory,
             accountScope = model.activeScope,
             onDismiss = {
                 showTransactionSheet = false
@@ -687,6 +702,7 @@ private fun MainLedgerApp(
                     paymentMethod = paymentMethod,
                     note = note,
                     dateMillis = dateMillis,
+                    scope = model.activeScope,
                     onComplete = {
                         showTransactionSheet = false
                         editingTransaction = null
@@ -709,6 +725,7 @@ private fun MainLedgerApp(
             prefillPhone = prefillLedgerPhone,
             prefillDirection = prefillLedgerDirection,
             existingContacts = model.contacts,
+            accountScope = model.activeScope,
             strings = strings,
             language = model.language,
             currency = model.currency,
@@ -729,6 +746,7 @@ private fun MainLedgerApp(
                     amount = amount,
                     note = note,
                     dateMillis = dateMillis,
+                    scope = model.activeScope,
                     onComplete = {
                         showLedgerSheet = false
                         editingLedgerEntry = null
@@ -762,12 +780,12 @@ private fun MainLedgerApp(
         )
     }
 
-    if (pendingRestore != null) {
+    if (pendingRestore != null && model != null) {
         val payload = pendingRestore!!
         val extended = LocalLedgerColors.current
         AlertDialog(
             onDismissRequest = { if (!isBusy) pendingRestore = null },
-            title = { Text(strings.restoreConfirmTitle) },
+            title = { Text("${strings.bookName(book)} · ${strings.restoreConfirmTitle}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -782,7 +800,7 @@ private fun MainLedgerApp(
                     Spacer(Modifier.height(4.dp))
                     Button(
                         onClick = {
-                            viewModel.restoreBackup(payload, replaceExisting = false) {
+                            viewModel.restoreBackup(book, payload, replaceExisting = false) {
                                 pendingRestore = null
                             }
                         },
@@ -795,7 +813,7 @@ private fun MainLedgerApp(
                     }
                     OutlinedButton(
                         onClick = {
-                            viewModel.restoreBackup(payload, replaceExisting = true) {
+                            viewModel.restoreBackup(book, payload, replaceExisting = true) {
                                 pendingRestore = null
                             }
                         },
@@ -825,15 +843,17 @@ private fun MainLedgerApp(
         SettingsSheet(
             userDisplayName = userDisplayName,
             userEmail = userEmail,
-            transactionsCount = model.allTransactionsCount,
-            ledgerEntriesCount = model.allLedgerEntriesCount,
+            businessName = prefsState.businessName,
+            onSaveBusinessName = premiumPrefs::setBusinessName,
+            transactionsCount = model.scopedTransactions.size,
+            ledgerEntriesCount = model.scopedLedgerEntries.size,
             language = model.language,
             currency = model.currency,
             themeMode = prefsState.themeMode,
             accountScope = model.activeScope,
-            monthlyBudget = prefsState.monthlyBudget,
-            savingsGoalName = prefsState.savingsGoalName,
-            savingsGoalTarget = prefsState.savingsGoalTarget,
+            monthlyBudget = plan.monthlyBudget,
+            savingsGoalName = plan.savingsGoalName,
+            savingsGoalTarget = plan.savingsGoalTarget,
             pinLockEnabled = prefsState.pinLockEnabled,
             notificationsEnabled = prefsState.notificationsEnabled,
             reminderHour = prefsState.reminderHour,
@@ -858,7 +878,7 @@ private fun MainLedgerApp(
             onSyncNow = { viewModel.syncNow() },
             onExportBackup = {
                 val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                exportBackupLauncher.launch("hisabkhata_backup_$dateStamp.json")
+                exportBackupLauncher.launch("hisabkhata_${book.name.lowercase()}_backup_$dateStamp.json")
             },
             onRestoreBackup = {
                 restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -868,10 +888,7 @@ private fun MainLedgerApp(
                 showStatementSheet = true
             },
             onSelectThemeMode = { premiumPrefs.setThemeMode(it) },
-            onSelectAccountScope = { newScope ->
-                premiumPrefs.setAccountScope(newScope)
-                viewModel.setAccountScope(newScope)
-            },
+            onSelectAccountScope = ::selectBook,
             onEditBudget = {
                 showSettingsSheet = false
                 showBudgetDialog = true
@@ -913,8 +930,8 @@ private fun MainLedgerApp(
             },
             onToggleLanguage = { viewModel.toggleLanguage(model.language) },
             onSelectCurrency = { viewModel.setCurrency(it) },
-            onClearAllData = {
-                viewModel.clearAllData { showSettingsSheet = false }
+            onClearBook = {
+                viewModel.clearBook(book) { showSettingsSheet = false }
             },
             onDeleteAccountData = {
                 showSettingsSheet = false
@@ -960,56 +977,72 @@ private fun MainLedgerApp(
             contentWindowInsets = WindowInsets.statusBars,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                TopAppBar(
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
-                                contentDescription = strings.appTitle,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = strings.appTitle,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onBackground
+                Column {
+                    TopAppBar(
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
+                                    contentDescription = strings.appTitle,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(36.dp)
                                 )
-                                Text(
-                                    text = when (currentTab) {
-                                        AppTab.DASHBOARD -> strings.appSubtitle
-                                        AppTab.TRANSACTIONS -> strings.tabTransactions
-                                        AppTab.LEDGER -> strings.tabLedger
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = strings.appTitle,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    Text(
+                                        text = when (currentTab) {
+                                            AppTab.DASHBOARD -> if (book == AccountScope.BUSINESS) {
+                                                prefsState.businessName.ifBlank { strings.businessBook }
+                                            } else strings.personalBook
+                                            AppTab.TRANSACTIONS -> strings.tabTransactions
+                                            AppTab.LEDGER -> strings.tabLedger
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                        }
-                    },
-                    actions = {
-                        if (model != null) {
-                            LanguageTogglePill(
-                                language = model.language,
-                                onToggle = { viewModel.toggleLanguage(model.language) },
-                                modifier = Modifier.padding(end = 4.dp)
-                            )
-                            IconButton(
-                                onClick = { showSettingsSheet = true },
-                                modifier = Modifier.testTag("settings_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = strings.settingsTitle
+                        },
+                        actions = {
+                            if (model != null) {
+                                LanguageTogglePill(
+                                    language = model.language,
+                                    onToggle = { viewModel.toggleLanguage(model.language) },
+                                    modifier = Modifier.padding(end = 4.dp)
                                 )
+                                IconButton(
+                                    onClick = { showSettingsSheet = true },
+                                    modifier = Modifier.testTag("settings_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Settings,
+                                        contentDescription = strings.settingsTitle
+                                    )
+                                }
                             }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
+                        )
                     )
-                )
+                    if (model != null) {
+                        BookSwitcher(
+                            active = book,
+                            strings = strings,
+                            enabled = !isBusy,
+                            onSelect = ::selectBook,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                                .widthIn(max = 600.dp).padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             },
             bottomBar = {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1079,6 +1112,7 @@ private fun MainLedgerApp(
                                 showLedgerSheet = true
                             } else {
                                 editingTransaction = null
+                                initialCategory = null
                                 initialTransactionType = TransactionType.EXPENSE
                                 showTransactionSheet = true
                             }
@@ -1252,37 +1286,29 @@ private fun MainLedgerApp(
                                 }
                             }
 
-                            is UiState.Success -> {
+                            is UiState.Success -> key(state.data.activeScope) {
                                 when (currentTab) {
                                     AppTab.DASHBOARD -> DashboardScreen(
                                         model = state.data,
                                         strings = strings,
-                                        monthlyBudget = prefsState.monthlyBudget,
-                                        savingsGoalName = prefsState.savingsGoalName,
-                                        savingsGoalTarget = prefsState.savingsGoalTarget,
+                                        monthlyBudget = plan.monthlyBudget,
+                                        savingsGoalName = plan.savingsGoalName,
+                                        savingsGoalTarget = plan.savingsGoalTarget,
                                         privacyMasked = prefsState.privacyMasked,
                                         onTogglePrivacy = { premiumPrefs.togglePrivacyMasked() },
                                         onShiftPeriod = viewModel::shiftDashboardPeriod,
                                         onSetPeriodMode = viewModel::setDashboardPeriodMode,
-                                        onSetScope = { newScope ->
-                                            premiumPrefs.setAccountScope(newScope)
-                                            viewModel.setAccountScope(newScope)
-                                        },
-                                        onQuickIncome = {
+                                        onQuickTransaction = { type, category ->
                                             editingTransaction = null
-                                            initialTransactionType = TransactionType.INCOME
+                                            initialTransactionType = type
+                                            initialCategory = category
                                             showTransactionSheet = true
                                         },
-                                        onQuickExpense = {
-                                            editingTransaction = null
-                                            initialTransactionType = TransactionType.EXPENSE
-                                            showTransactionSheet = true
-                                        },
-                                        onQuickDue = {
+                                        onQuickDue = { direction ->
                                             editingLedgerEntry = null
                                             prefillLedgerName = ""
                                             prefillLedgerPhone = ""
-                                            prefillLedgerDirection = LedgerDirection.GIVEN
+                                            prefillLedgerDirection = direction
                                             showLedgerSheet = true
                                         },
                                         onOpenStatement = { showStatementSheet = true },
@@ -1313,6 +1339,7 @@ private fun MainLedgerApp(
                                     )
 
                                     AppTab.LEDGER -> LedgerScreen(
+                                        businessName = prefsState.businessName,
                                         model = state.data,
                                         strings = strings,
                                         onSearchChange = viewModel::updateLedgerSearch,

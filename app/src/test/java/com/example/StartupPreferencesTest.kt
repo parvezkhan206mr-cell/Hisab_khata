@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.PremiumPreferences
+import com.example.model.AccountScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,8 +23,8 @@ class StartupPreferencesTest {
             .putFloat("savings_goal_target", 4700f)
             .putBoolean("pin_lock_enabled", true).commit()
         val state = PremiumPreferences(context).state.value
-        assertEquals(325.25, state.monthlyBudget, 0.0)
-        assertEquals(4700.0, state.savingsGoalTarget, 0.0)
+        assertEquals(325.25, state.planFor(AccountScope.PERSONAL).monthlyBudget, 0.0)
+        assertEquals(4700.0, state.planFor(AccountScope.PERSONAL).savingsGoalTarget, 0.0)
         assertTrue(state.pinLockEnabled)
     }
 
@@ -32,7 +33,7 @@ class StartupPreferencesTest {
         prefs.edit().putString("monthly_budget", "1234.56")
             .putString("savings_goal_target", "NaN").commit()
         val state = PremiumPreferences(context).state.value
-        assertEquals(1234.56, state.monthlyBudget, 0.0)
-        assertEquals(0.0, state.savingsGoalTarget, 0.0)
+        assertEquals(1234.56, state.planFor(AccountScope.PERSONAL).monthlyBudget, 0.0)
+        assertEquals(0.0, state.planFor(AccountScope.PERSONAL).savingsGoalTarget, 0.0)
     }
 }

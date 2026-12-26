@@ -43,7 +43,13 @@ data class BackupPayload(
     val currency: AppCurrency,
     val transactions: List<BackupTransactionItem>,
     val ledgerEntries: List<BackupLedgerItem>
-)
+) {
+    // Version 1 files may contain both books. Show and restore only matching rows.
+    fun forScope(scope: AccountScope): BackupPayload? = copy(
+        transactions = transactions.filter { it.scope == scope },
+        ledgerEntries = ledgerEntries.filter { it.scope == scope }
+    ).takeIf { it.transactions.isNotEmpty() || it.ledgerEntries.isNotEmpty() }
+}
 
 data class RestoreSummary(
     val transactionsRestored: Int,
@@ -53,6 +59,7 @@ data class RestoreSummary(
 object BackupCodec {
 
     fun encode(
+        scope: AccountScope,
         language: AppLanguage,
         currency: AppCurrency,
         transactions: List<TransactionDoc>,
@@ -60,7 +67,7 @@ object BackupCodec {
         exportedAtMillis: Long = System.currentTimeMillis()
     ): String {
         val txArray = JSONArray()
-        transactions.forEach { tx ->
+        transactions.filter { it.parsedScope() == scope }.forEach { tx ->
             txArray.put(
                 JSONObject().apply {
                     put("type", tx.parsedType().name)
@@ -75,7 +82,7 @@ object BackupCodec {
         }
 
         val ledgerArray = JSONArray()
-        ledgerEntries.forEach { entry ->
+        ledgerEntries.filter { it.parsedScope() == scope }.forEach { entry ->
             ledgerArray.put(
                 JSONObject().apply {
                     put("contactName", entry.contactName.trim().take(80))
@@ -93,6 +100,7 @@ object BackupCodec {
         return JSONObject().apply {
             put("app", "HisabKhata")
             put("schemaVersion", BACKUP_SCHEMA_VERSION)
+            put("scope", scope.name)
             put("exportedAtMillis", exportedAtMillis)
             put("language", language.name)
             put("currency", currency.code)
@@ -119,7 +127,17 @@ object BackupCodec {
         val language = AppLanguage.fromRaw(root.optString("language", AppLanguage.EN.name))
         val currency = AppCurrency.fromRaw(root.optString("currency", AppCurrency.BDT.code))
 
-        val txArray = root.optJSONArray("transactions") ?: JSONArray()
+        fun readScope(item: JSONObject): AccountScope {
+            // Untagged legacy records are personal. Unknown or contradictory tags are invalid.
+            val raw = item.optString("scope", AccountScope.PERSONAL.name)
+            val scope = AccountScope.valueOf(raw)
+            require(!root.has("scope") || root.getString("scope") == scope.name) {
+                "Backup contains conflicting account labels."
+            }
+            return scope
+        }
+
+        val txArray = if (root.has("transactions")) root.getJSONArray("transactions") else JSONArray()
         require(txArray.length() <= MAX_BACKUP_RECORDS) { "Too many transactions in backup." }
         val transactions = buildList {
             for (i in 0 until txArray.length()) {
@@ -131,7 +149,7 @@ object BackupCodec {
                 val method = PaymentMethod.fromRaw(obj.optString("paymentMethod", "CASH"))
                 val note = obj.optString("note", "").trim().take(300)
                 val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()).coerceAtLeast(0L)
-                val scope = AccountScope.fromRaw(obj.optString("scope", AccountScope.PERSONAL.name))
+                val scope = readScope(obj)
                 add(
                     BackupTransactionItem(
                         type = type,
@@ -146,7 +164,7 @@ object BackupCodec {
             }
         }
 
-        val ledgerArray = root.optJSONArray("ledgerEntries") ?: JSONArray()
+        val ledgerArray = if (root.has("ledgerEntries")) root.getJSONArray("ledgerEntries") else JSONArray()
         require(ledgerArray.length() <= MAX_BACKUP_RECORDS) { "Too many ledger entries in backup." }
         val ledgerEntries = buildList {
             for (i in 0 until ledgerArray.length()) {
@@ -161,7 +179,7 @@ object BackupCodec {
                 val settlement = obj.optBoolean("settlement", false)
                 val note = obj.optString("note", "").trim().take(300)
                 val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()).coerceAtLeast(0L)
-                val scope = AccountScope.fromRaw(obj.optString("scope", AccountScope.PERSONAL.name))
+                val scope = readScope(obj)
                 add(
                     BackupLedgerItem(
                         contactName = name,
@@ -177,6 +195,9 @@ object BackupCodec {
             }
         }
 
+        require(transactions.size == txArray.length() && ledgerEntries.size == ledgerArray.length()) {
+            "Some backup entries are invalid. No changes were made."
+        }
         require(transactions.isNotEmpty() || ledgerEntries.isNotEmpty()) {
             "Backup file contains no valid entries."
         }

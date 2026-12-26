@@ -84,7 +84,8 @@ fun AddEditTransactionSheet(
     currency: AppCurrency,
     isBusy: Boolean,
     initialType: TransactionType = TransactionType.EXPENSE,
-    accountScope: AccountScope = AccountScope.PERSONAL,
+    accountScope: AccountScope,
+    initialCategory: TransactionCategory? = null,
     onDismiss: () -> Unit,
     onSave: (
         existingId: String?,
@@ -110,9 +111,11 @@ fun AddEditTransactionSheet(
             } ?: ""
         )
     }
-    var category by remember(existing, initialType, accountScope) {
+    var category by remember(existing, initialType, accountScope, initialCategory) {
         mutableStateOf(
-            existing?.parsedCategory() ?: TransactionCategory.forType(initialType, accountScope).first()
+            existing?.parsedCategory() ?: TransactionCategory.forType(initialType, accountScope).let { allowed ->
+                initialCategory?.takeIf { it in allowed } ?: allowed.first()
+            }
         )
     }
     var paymentMethod by remember(existing) {
@@ -183,10 +186,17 @@ fun AddEditTransactionSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (existing == null) strings.newEntryTitle else strings.editEntryTitle,
-                    style = MaterialTheme.typography.headlineSmall
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.bookName(accountScope),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (existing == null) strings.newEntryTitle else strings.editEntryTitle,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                }
                 if (existing != null) {
                     IconButton(
                         onClick = { showDeleteConfirm = true },
@@ -303,7 +313,11 @@ fun AddEditTransactionSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                val categories = TransactionCategory.forType(type, accountScope)
+                // A legacy category remains available when editing its original entry.
+                val categories = buildSet {
+                    addAll(TransactionCategory.forType(type, accountScope))
+                    if (existing != null && existing.parsedType() == type) add(existing.parsedCategory())
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -397,7 +411,7 @@ fun AddEditTransactionSheet(
                 value = note,
                 onValueChange = { if (it.length <= 300) note = it },
                 label = { Text(strings.noteLabel) },
-                placeholder = { Text(strings.notePlaceholder) },
+                placeholder = { Text(if (accountScope == AccountScope.BUSINESS) strings.businessNote else strings.notePlaceholder) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -438,6 +452,7 @@ fun AddEditLedgerEntrySheet(
     prefillPhone: String,
     prefillDirection: LedgerDirection,
     existingContacts: List<ContactLedgerSummary>,
+    accountScope: AccountScope,
     strings: AppStrings,
     language: AppLanguage,
     currency: AppCurrency,
@@ -543,10 +558,17 @@ fun AddEditLedgerEntrySheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (existing == null) strings.newLedgerEntryTitle else strings.editLedgerEntryTitle,
-                    style = MaterialTheme.typography.headlineSmall
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.bookName(accountScope),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = if (existing == null) strings.newLedgerEntryTitle else strings.editLedgerEntryTitle,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                }
                 if (existing != null) {
                     IconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
@@ -563,7 +585,7 @@ fun AddEditLedgerEntrySheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TypeToggleButton(
-                    label = strings.ledgerGivenLabel,
+                    label = if (accountScope == AccountScope.BUSINESS) strings.receivableLabel else strings.ledgerGivenLabel,
                     selected = direction == LedgerDirection.GIVEN,
                     activeColor = extended.income,
                     activeContainer = extended.incomeContainer,
@@ -571,12 +593,20 @@ fun AddEditLedgerEntrySheet(
                     modifier = Modifier.weight(1f)
                 )
                 TypeToggleButton(
-                    label = strings.ledgerTakenLabel,
+                    label = if (accountScope == AccountScope.BUSINESS) strings.payableLabel else strings.ledgerTakenLabel,
                     selected = direction == LedgerDirection.TAKEN,
                     activeColor = extended.expense,
                     activeContainer = extended.expenseContainer,
                     onClick = { direction = LedgerDirection.TAKEN },
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (accountScope == AccountScope.BUSINESS) {
+                Text(
+                    text = strings.businessDuesHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -610,7 +640,7 @@ fun AddEditLedgerEntrySheet(
                     }
                 },
                 label = { Text(strings.contactNameLabel) },
-                placeholder = { Text(strings.contactNamePlaceholder) },
+                placeholder = { Text(if (accountScope == AccountScope.BUSINESS) strings.businessContactHint else strings.contactNamePlaceholder) },
                 isError = nameError,
                 supportingText = if (nameError) {
                     { Text(strings.contactNameRequired) }
@@ -739,7 +769,7 @@ fun SettleContactDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${strings.settleUp} • ${contact.contactName}") },
+        title = { Text("${strings.bookName(contact.scope)} · ${contact.contactName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -747,6 +777,9 @@ fun SettleContactDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (contact.scope == AccountScope.BUSINESS) {
+                    Text(strings.businessDuesHint, style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { raw ->
@@ -773,7 +806,7 @@ fun SettleContactDialog(
             Button(
                 onClick = {
                     val parsed = parseAmountInput(amountText)
-                    if (parsed == null) {
+                    if (parsed == null || parsed > maxDue) {
                         amountError = true
                     } else {
                         onConfirmSettle(parsed, note)

@@ -15,6 +15,7 @@ import com.example.model.UserProfileDoc
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -220,7 +221,7 @@ class FinanceRepository(
         paymentMethod: PaymentMethod,
         note: String,
         dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
+        scope: AccountScope
     ): Result<Unit> {
         var docPath = "users/$userId/transactions"
         return try {
@@ -261,8 +262,7 @@ class FinanceRepository(
         category: TransactionCategory,
         paymentMethod: PaymentMethod,
         note: String,
-        dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
+        dateMillis: Long
     ): Result<Unit> {
         val docPath = "users/$userId/transactions/$transactionId"
         return try {
@@ -280,7 +280,6 @@ class FinanceRepository(
                     "paymentMethod" to paymentMethod.name,
                     "note" to safeNote,
                     "dateMillis" to dateMillis,
-                    "scope" to scope.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -318,7 +317,7 @@ class FinanceRepository(
         amount: Double,
         note: String,
         dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
+        scope: AccountScope
     ): Result<Unit> {
         var docPath = "users/$userId/ledgerEntries"
         return try {
@@ -364,8 +363,7 @@ class FinanceRepository(
         settlement: Boolean,
         amount: Double,
         note: String,
-        dateMillis: Long,
-        scope: AccountScope = AccountScope.PERSONAL
+        dateMillis: Long
     ): Result<Unit> {
         val docPath = "users/$userId/ledgerEntries/$entryId"
         return try {
@@ -385,7 +383,6 @@ class FinanceRepository(
                     "amount" to amount,
                     "note" to note.trim().take(300),
                     "dateMillis" to dateMillis,
-                    "scope" to scope.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -433,13 +430,12 @@ class FinanceRepository(
         }
     }
 
-    suspend fun clearAllData(userId: String): Result<Unit> {
+    suspend fun clearBook(userId: String, scope: AccountScope): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            deleteAllUserCollections(uid)
-            updateOrCreateUserProfile(uid = uid, seededSampleData = false)
+            deleteRecords(recordReferences(uid, scope))
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -468,6 +464,7 @@ class FinanceRepository(
 
     suspend fun restoreBackup(
         userId: String,
+        scope: AccountScope,
         payload: BackupPayload,
         replaceExisting: Boolean
     ): Result<RestoreSummary> {
@@ -475,9 +472,9 @@ class FinanceRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            if (replaceExisting) {
-                deleteAllUserCollections(uid)
-            }
+            require(payload.forScope(scope) == payload) { "Choose a non-empty backup for this book." }
+            // Snapshot the old IDs first. Never clear a book before its replacement has been written.
+            val oldRecords = if (replaceExisting) recordReferences(uid, scope) else emptyList()
 
             val txMaps = payload.transactions.map { item ->
                 transactionsCol(uid).document() to mapOf(
@@ -510,18 +507,21 @@ class FinanceRepository(
                 )
             }
 
-            (txMaps + ledgerMaps).chunked(450).forEach { chunk ->
+            val writes = txMaps + ledgerMaps
+            if (writes.size + oldRecords.size <= 450) {
                 val batch = db.batch()
-                chunk.forEach { (ref, data) -> batch.set(ref, data) }
+                writes.forEach { (ref, data) -> batch.set(ref, data) }
+                oldRecords.forEach { batch.delete(it) }
                 batch.commit().await()
+            } else {
+                writes.chunked(450).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { (ref, data) -> batch.set(ref, data) }
+                    batch.commit().await()
+                }
+                deleteRecords(oldRecords)
             }
-
-            updateOrCreateUserProfile(
-                uid = uid,
-                language = payload.language,
-                currency = payload.currency,
-                seededSampleData = false
-            )
+            // Language and currency belong to the sign-in profile, not a restored book.
 
             Result.success(
                 RestoreSummary(
@@ -542,7 +542,7 @@ class FinanceRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Signed-in user mismatch" }
-            deleteAllUserCollections(uid)
+            deleteRecords(recordReferences(uid, scope = null))
             usersDoc(uid).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -553,10 +553,17 @@ class FinanceRepository(
         }
     }
 
-    private suspend fun deleteAllUserCollections(uid: String) {
-        val txSnap = transactionsCol(uid).get(Source.SERVER).await()
-        val leSnap = ledgerCol(uid).get(Source.SERVER).await()
-        val refs = txSnap.documents.map { it.reference } + leSnap.documents.map { it.reference }
+    // Only authenticated account deletion passes null. Fetch both snapshots before deleting
+    // anything because older Personal documents may have no scope field to query.
+    private suspend fun recordReferences(uid: String, scope: AccountScope?): List<DocumentReference> {
+        val tx = transactionsCol(uid).get(Source.SERVER).await()
+        val ledger = ledgerCol(uid).get(Source.SERVER).await()
+        return (tx.documents + ledger.documents)
+            .filter { scope == null || matchesBook(it.get("scope"), scope) }
+            .map { it.reference }
+    }
+
+    private suspend fun deleteRecords(refs: List<DocumentReference>) {
         refs.chunked(450).forEach { chunk ->
             val batch = db.batch()
             chunk.forEach { batch.delete(it) }
@@ -564,3 +571,6 @@ class FinanceRepository(
         }
     }
 }
+
+internal fun matchesBook(raw: Any?, scope: AccountScope): Boolean =
+    raw == scope.name || (raw == null && scope == AccountScope.PERSONAL)

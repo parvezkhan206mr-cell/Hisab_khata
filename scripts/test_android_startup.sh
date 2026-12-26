@@ -47,7 +47,7 @@ check_start() {
         if ! adb shell pidof "$package" > /dev/null; then break; fi
         if adb shell uiautomator dump /sdcard/start.xml >/dev/null 2>&1 &&
             adb exec-out cat /sdcard/start.xml > "$work/start.xml" &&
-            grep -q 'Simple, clear personal accounting' "$work/start.xml" &&
+            grep -q 'Personal and business accounts' "$work/start.xml" &&
             grep -q "package=\"$package\"" "$work/start.xml"; then
             sleep 3
             if adb shell pidof "$package" > /dev/null && ! adb logcat -b crash -d | grep -F "Process: $package,"; then

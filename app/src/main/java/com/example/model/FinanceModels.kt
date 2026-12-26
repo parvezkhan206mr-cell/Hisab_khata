@@ -69,7 +69,7 @@ enum class TransactionCategory(
     HEALTH("Health", "স্বাস্থ্য ও চিকিৎসা", false),
     SALARY_FREELANCE("Salary & Freelance", "বেতন ও ফ্রিল্যান্স", true),
     SALES("Business Sales", "বিক্রয় আয়", true),
-    INVENTORY("Stock & Supplier", "পণ্য ও সাপ্লায়ার", false),
+    INVENTORY("Stock purchases", "পণ্য কেনা", false),
     BUSINESS_EXPENSE("Business Expense", "ব্যবসায়িক খরচ", false),
     SAVINGS("Savings", "সঞ্চয়", true),
     OTHER("Other", "অন্যান্য", false);
@@ -78,19 +78,47 @@ enum class TransactionCategory(
         fun fromRaw(raw: String?): TransactionCategory =
             entries.firstOrNull { it.name == raw } ?: OTHER
 
-        fun forType(type: TransactionType, scope: AccountScope = AccountScope.PERSONAL): List<TransactionCategory> =
+        fun forType(type: TransactionType, scope: AccountScope): List<TransactionCategory> =
             when (type) {
                 TransactionType.INCOME -> if (scope == AccountScope.BUSINESS) {
-                    listOf(SALES, SALARY_FREELANCE, SAVINGS, OTHER)
+                    listOf(SALES, SAVINGS, OTHER)
                 } else {
-                    listOf(SALARY_FREELANCE, SALES, SAVINGS, OTHER)
+                    listOf(SALARY_FREELANCE, SAVINGS, OTHER)
                 }
                 TransactionType.EXPENSE -> if (scope == AccountScope.BUSINESS) {
-                    listOf(INVENTORY, BUSINESS_EXPENSE, RENT_BILLS, TRANSPORT, FOOD, SAVINGS, OTHER)
+                    listOf(BUSINESS_EXPENSE, INVENTORY, RENT_BILLS, TRANSPORT, SAVINGS, OTHER)
                 } else {
                     listOf(FOOD, TRANSPORT, RENT_BILLS, SHOPPING, HEALTH, SAVINGS, OTHER)
                 }
             }
+    }
+}
+
+/** Only paid entries are included. Outstanding balances stay in the contact ledger. */
+data class BusinessTotals(
+    val sales: Double,
+    val purchases: Double,
+    val otherIncome: Double,
+    val otherExpenses: Double
+) {
+    companion object {
+        fun from(transactions: List<TransactionDoc>): BusinessTotals {
+            val sales = MoneyMath.Accumulator()
+            val purchases = MoneyMath.Accumulator()
+            val otherIncome = MoneyMath.Accumulator()
+            val otherExpenses = MoneyMath.Accumulator()
+            for (tx in transactions) {
+                if (tx.parsedScope() != AccountScope.BUSINESS) continue
+                val income = tx.parsedType() == TransactionType.INCOME
+                when {
+                    income && tx.parsedCategory() == TransactionCategory.SALES -> sales.add(tx.amount)
+                    income -> otherIncome.add(tx.amount)
+                    tx.parsedCategory() == TransactionCategory.INVENTORY -> purchases.add(tx.amount)
+                    else -> otherExpenses.add(tx.amount)
+                }
+            }
+            return BusinessTotals(sales.value(), purchases.value(), otherIncome.value(), otherExpenses.value())
+        }
     }
 }
 
@@ -177,6 +205,7 @@ data class LedgerEntryDoc(
 }
 
 data class ContactLedgerSummary(
+    val scope: AccountScope,
     val key: String,
     val contactName: String,
     val contactPhone: String,

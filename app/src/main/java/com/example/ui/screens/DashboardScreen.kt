@@ -63,7 +63,11 @@ import com.example.i18n.formatYearLabel
 import com.example.i18n.localizeDigits
 import com.example.model.AccountScope
 import com.example.model.AppLanguage
+import com.example.model.LedgerDirection
+import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
+import com.example.model.TransactionType
+import com.example.ui.components.BusinessPanel
 import com.example.ui.DashboardPeriodMode
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.components.EmptyStateCard
@@ -91,10 +95,8 @@ fun DashboardScreen(
     onTogglePrivacy: () -> Unit,
     onShiftPeriod: (Int) -> Unit,
     onSetPeriodMode: (DashboardPeriodMode) -> Unit,
-    onSetScope: (AccountScope) -> Unit,
-    onQuickIncome: () -> Unit,
-    onQuickExpense: () -> Unit,
-    onQuickDue: () -> Unit,
+    onQuickTransaction: (TransactionType, TransactionCategory?) -> Unit,
+    onQuickDue: (LedgerDirection) -> Unit,
     onOpenStatement: () -> Unit,
     onEditBudget: () -> Unit,
     onEditSavingsGoal: () -> Unit,
@@ -103,6 +105,23 @@ fun DashboardScreen(
     onOpenLedgerTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val business = model.activeScope == AccountScope.BUSINESS
+    val actions: @Composable () -> Unit = {
+        if (business) {
+            BusinessPanel(
+                model, strings, privacyMasked, onQuickTransaction,
+                onQuickDue, onOpenStatement, onOpenLedgerTab
+            )
+        } else {
+            QuickActionsRow(
+                strings = strings,
+                onQuickIncome = { onQuickTransaction(TransactionType.INCOME, null) },
+                onQuickExpense = { onQuickTransaction(TransactionType.EXPENSE, null) },
+                onQuickDue = { onQuickDue(LedgerDirection.GIVEN) },
+                onOpenStatement = onOpenStatement
+            )
+        }
+    }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 760.dp
 
@@ -116,8 +135,7 @@ fun DashboardScreen(
                     model = model,
                     strings = strings,
                     onShiftPeriod = onShiftPeriod,
-                    onSetPeriodMode = onSetPeriodMode,
-                    onSetScope = onSetScope
+                    onSetPeriodMode = onSetPeriodMode
                 )
             }
 
@@ -137,13 +155,7 @@ fun DashboardScreen(
                                 masked = privacyMasked,
                                 onTogglePrivacy = onTogglePrivacy
                             )
-                            QuickActionsRow(
-                                strings = strings,
-                                onQuickIncome = onQuickIncome,
-                                onQuickExpense = onQuickExpense,
-                                onQuickDue = onQuickDue,
-                                onOpenStatement = onOpenStatement
-                            )
+                            actions()
                             TodaySummaryStrip(
                                 todayIncome = model.todayIncome,
                                 todayExpense = model.todayExpense,
@@ -173,7 +185,7 @@ fun DashboardScreen(
                                 language = model.language,
                                 onEditGoal = onEditSavingsGoal
                             )
-                            LedgerOverviewStrip(
+                            if (!business) LedgerOverviewStrip(
                                 model = model,
                                 strings = strings,
                                 masked = privacyMasked,
@@ -221,13 +233,7 @@ fun DashboardScreen(
                     )
                 }
                 item {
-                    QuickActionsRow(
-                        strings = strings,
-                        onQuickIncome = onQuickIncome,
-                        onQuickExpense = onQuickExpense,
-                        onQuickDue = onQuickDue,
-                        onOpenStatement = onOpenStatement
-                    )
+                    actions()
                 }
                 item {
                     TodaySummaryStrip(
@@ -289,7 +295,7 @@ fun DashboardScreen(
                         strings = strings
                     )
                 }
-                item {
+                if (!business) item {
                     LedgerOverviewStrip(
                         model = model,
                         strings = strings,
@@ -371,8 +377,7 @@ private fun PeriodSelectorBar(
     model: FinanceDashboardUiModel,
     strings: AppStrings,
     onShiftPeriod: (Int) -> Unit,
-    onSetPeriodMode: (DashboardPeriodMode) -> Unit,
-    onSetScope: (AccountScope) -> Unit
+    onSetPeriodMode: (DashboardPeriodMode) -> Unit
 ) {
     val extended = LocalLedgerColors.current
     val nextEnabled = when (model.dashboardPeriodMode) {
@@ -380,10 +385,10 @@ private fun PeriodSelectorBar(
         DashboardPeriodMode.YEARLY -> model.filters.dashboardYearOffset < 0
         DashboardPeriodMode.MONTHLY -> model.filters.dashboardMonthOffset < 0
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -430,36 +435,13 @@ private fun PeriodSelectorBar(
                     }
                 }
             }
-
-            FilterChip(
-                selected = model.activeScope == AccountScope.BUSINESS,
-                onClick = {
-                    val next = if (model.activeScope == AccountScope.PERSONAL) {
-                        AccountScope.BUSINESS
-                    } else {
-                        AccountScope.PERSONAL
-                    }
-                    onSetScope(next)
-                },
-                label = {
-                    Text(
-                        text = if (model.activeScope == AccountScope.BUSINESS) {
-                            strings.scopeBusiness
-                        } else {
-                            strings.scopePersonal
-                        },
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                },
-                modifier = Modifier.testTag("toggle_account_scope_chip")
-            )
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
         ) {
             FilterChip(
                 selected = model.dashboardPeriodMode == DashboardPeriodMode.MONTHLY,
@@ -491,7 +473,8 @@ private fun BalanceOverviewCard(
     onTogglePrivacy: () -> Unit
 ) {
     val extended = LocalLedgerColors.current
-    val savingsRate = model.savingsRatePercent
+    val business = model.activeScope == AccountScope.BUSINESS
+    val savingsRate = model.savingsRatePercent.takeUnless { business || masked }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -533,7 +516,7 @@ private fun BalanceOverviewCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = strings.netBalance,
+                        text = if (business) strings.netCashFlow else strings.netBalance,
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White.copy(alpha = 0.85f)
                     )
