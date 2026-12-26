@@ -12,6 +12,7 @@ import com.example.model.PaymentMethod
 import com.example.model.UiState
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.FinanceViewModel
+import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
@@ -40,10 +41,11 @@ class LiveSettlementTest {
     }
 
     @Test fun businessCashRoundTrip() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("liveSettlement") == "disposable")
+        val target = InstrumentationRegistry.getArguments().getString("settlementTarget")
+        assumeTrue(target == "emulator" || target == "disposable")
         runBlocking {
             try {
-                runScenario()
+                runScenario(target == "emulator")
             } catch (e: Throwable) {
                 report("FAIL $stage ${code(e)}")
                 throw AssertionError("Live check failed at $stage")
@@ -51,20 +53,33 @@ class LiveSettlementTest {
         }
     }
 
-    private suspend fun runScenario() {
+    private suspend fun runScenario(emulator: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(BuildConfig.DEBUG)
-        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        val project = checkNotNull(FirebaseApp.getInstance().options.projectId)
+        if (emulator) {
+            check(project == "demo-hisabkhata")
+        } else {
+            check(!project.startsWith("demo-"))
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        }
         val auth = FirebaseAuth.getInstance()
         check(auth.currentUser == null)
         val db = FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
-        check(db.firestoreSettings.host == "firestore.googleapis.com")
+        if (emulator) {
+            auth.useEmulator("10.0.2.2", 9099)
+            db.useEmulator("10.0.2.2", 8085)
+            report("PASS isolated Firebase emulators selected")
+        } else {
+            check(db.firestoreSettings.host == "firestore.googleapis.com")
+            report("PASS live Firebase selected")
+        }
         val repo = FinanceRepository(context)
         stage = "anonymous-registration"
         val result = try {
             auth.signInAnonymously().await()
         } catch (e: FirebaseAuthException) {
-            if (e.errorCode != "ERROR_OPERATION_NOT_ALLOWED") throw e
+            if (e.errorCode !in setOf("ERROR_OPERATION_NOT_ALLOWED", "ERROR_ADMIN_RESTRICTED_OPERATION")) throw e
             report("SKIP anonymous sign-in disabled")
             stage = "email-registration"
             auth.createUserWithEmailAndPassword(
@@ -86,6 +101,12 @@ class LiveSettlementTest {
                 check(!profile.get(Source.SERVER).await().exists())
                 check(ledger.get(Source.SERVER).await().isEmpty && cash.get(Source.SERVER).await().isEmpty)
                 ownsData = true
+                if (emulator) {
+                    stage = "rules"
+                    val rejection = runCatching { cash.document("invalid").set(mapOf("amount" to -1)).await() }.exceptionOrNull()
+                    check((rejection as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED)
+                    report("PASS invalid test write denied")
+                }
                 stage = "profile"
                 repo.ensureUserProfile(uid, "Settlement QA").getOrThrow()
                 val model = FinanceViewModel(repo, uid, "Settlement QA", BUSINESS)

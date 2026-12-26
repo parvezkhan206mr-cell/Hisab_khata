@@ -37,18 +37,19 @@ adb shell wm dismiss-keyguard || true
 adb install -r "$apk"
 adb shell pm path "$package"
 
-# Only a separately supplied instrumentation APK requests this live test.
+# A separate instrumentation APK and explicit target are required for settlement QA.
 if [[ -n "${2:-}" ]]; then
+    [[ "${3:-}" == emulator || "${3:-}" == disposable ]] || exit 1
     adb install -r -t "$2"
     adb logcat -c
-    adb shell am instrument -w -r -e class com.example.LiveSettlementTest -e liveSettlement disposable \
+    adb shell am instrument -w -r -e class com.example.LiveSettlementTest -e settlementTarget "$3" \
         "$package.test/androidx.test.runner.AndroidJUnitRunner" > "$work/result" 2>&1 || true
     adb logcat -d -v raw -s SettlementQA:I FirestoreError:W > "$work/checkpoints"
     grep -E '^(PASS |FAIL |SKIP |Firestore operation=)' "$work/checkpoints" || true
     grep -q '^PASS server cleanup verified' "$work/checkpoints"
     grep -q '^PASS test identity deleted' "$work/checkpoints"
     grep -q 'OK (1 test)' "$work/result"
-    echo "Live Firebase settlement test passed"
+    echo "Firebase settlement test passed ($3)"
     exit 0
 fi
 
