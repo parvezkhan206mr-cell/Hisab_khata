@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-balance-check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -93,6 +93,21 @@ jobs:
               echo "::warning::Debug keystore SHA-1 ($SHA1_CLEAN) is not listed in app/google-services.json. Google Sign-In will fail until registered."
             fi
           fi
+
+      - name: Verify live Business and Personal Net Balance with a disposable Firebase user
+        if: >-
+          steps.firebase_config.outputs.configured == 'true' &&
+          github.event_name == 'pull_request' && github.event.number == 2 &&
+          github.event.action == 'synchronize' &&
+          github.event.before == '05d5cb9b664efca8e3863663d181c6fdb912a799'
+        timeout-minutes: 12
+        env:
+          API_LEVEL: 34
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+          bash scripts/test_android_startup.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk disposable
 
       - name: Run Unit Tests
         env:

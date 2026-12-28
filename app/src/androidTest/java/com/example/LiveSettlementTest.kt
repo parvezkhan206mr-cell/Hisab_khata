@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.data.FinanceRepository
+import com.example.model.AccountScope
 import com.example.model.AccountScope.BUSINESS
 import com.example.model.AccountScope.PERSONAL
 import com.example.model.LedgerEntryDoc
@@ -129,19 +130,21 @@ class LiveSettlementTest {
                     }
                     error("Unconfirmed write")
                 }
-                suspend fun verify(count: Int, due: Double, owed: Double, balance: Double): List<LedgerEntryDoc> {
+                suspend fun verify(
+                    count: Int, due: Double, owed: Double, balance: Double, book: AccountScope = BUSINESS
+                ): List<LedgerEntryDoc> {
                     db.waitForPendingWrites().await()
-                    val rows = confirmed(ledger, "ledger")
-                    val tx = confirmed(cash, "cash")
-                    check(rows.size() == 2 + count && tx.size() == count)
-                    check((rows.documents + tx.documents).all {
-                        it.getString("userId") == uid && it.getString("scope") == "BUSINESS" &&
+                    val rows = confirmed(ledger, "ledger").documents.filter { it.getString("scope") == book.name }
+                    val tx = confirmed(cash, "cash").documents.filter { it.getString("scope") == book.name }
+                    check(rows.size == 2 + count && tx.size == count)
+                    check((rows + tx).all {
+                        it.getString("userId") == uid &&
                             it.getTimestamp("createdAt") != null
                     })
-                    val payments = rows.documents.filter { it.getBoolean("settlement") == true }
+                    val payments = rows.filter { it.getBoolean("settlement") == true }
                     check(payments.size == count)
                     for (payment in payments) {
-                        val entry = tx.documents.single { it.id == "settled_" + payment.id }
+                        val entry = tx.single { it.id == "settled_" + payment.id }
                         val income = payment.getString("contactName") == "QA customer"
                         check(payment.getString("direction") == (if (income) "TAKEN" else "GIVEN"))
                         check(entry.getString("type") == (if (income) "INCOME" else "EXPENSE"))
@@ -157,6 +160,7 @@ class LiveSettlementTest {
                             val payment = transaction.get(doc.reference)
                             val entry = transaction.get(cash.document("settled_" + doc.id))
                             check(entry.exists() && payment.exists())
+                            check(entry.getString("scope") == book.name && payment.getString("scope") == book.name)
                             val amount = checkNotNull(payment.getDouble("amount"))
                             check(amount == doc.getDouble("amount") && entry.getDouble("amount") == amount)
                             check(entry.getString("paymentMethod") == "CASH")
@@ -165,14 +169,14 @@ class LiveSettlementTest {
                     }.await()
                     check(totals.sum() == balance)
                     val ui = state {
-                        it.activeScope == BUSINESS && it.scopedLedgerEntries.size == rows.size() &&
+                        it.activeScope == book && it.scopedLedgerEntries.size == rows.size &&
                             it.dashboardNetBalance == balance && it.scopedTransactions.size == count &&
                             it.totalReceivable == due && it.totalPayable == owed &&
                             it.walletBalances.single { w -> w.method == PaymentMethod.CASH }.netBalance == balance
                     }
-                    check(ui.scopedTransactions.map { it.id }.toSet() == tx.documents.map { it.id }.toSet())
-                    report("PASS $stage serverCashRows=$count receivable=$due payable=$owed cash=$balance net=${ui.dashboardNetBalance}")
-                    return rows.toObjects(LedgerEntryDoc::class.java)
+                    check(ui.scopedTransactions.map { it.id }.toSet() == tx.map { it.id }.toSet())
+                    report("PASS $book $stage serverCashRows=$count receivable=$due payable=$owed cash=$balance net=${ui.dashboardNetBalance}")
+                    return rows.map { checkNotNull(it.toObject(LedgerEntryDoc::class.java)) }
                 }
                 suspend fun settle(name: String, amount: Double) {
                     val contact = state { it.contacts.any { c -> c.contactName == name } }
@@ -211,31 +215,29 @@ class LiveSettlementTest {
                 model.setAccountScope(PERSONAL)
                 state { it.activeScope == PERSONAL && it.scopedTransactions.isEmpty() && it.scopedLedgerEntries.isEmpty() }
                 report("PASS personal book empty")
-                stage = "personal-collection"
+                stage = "personal-dues"
                 for (item in listOf(customer, supplier)) {
                     repo.saveLedgerEntry(uid, item.copy(scope = PERSONAL.name), null, false).getOrThrow()
                 }
-                state { it.activeScope == PERSONAL && it.contacts.size == 2 && it.dashboardNetBalance == 0.0 }
+                verify(0, 500.0, 150.0, 0.0, PERSONAL)
+                stage = "partial-collection"
                 settle(customer.contactName, 100.25)
-                state { it.dashboardNetBalance == 100.25 && it.totalReceivable == 399.75 }
-                stage = "personal-payment"
+                val personalReceipt = verify(1, 399.75, 150.0, 100.25, PERSONAL).single { it.settlement }
+                stage = "full-payment"
                 settle(supplier.contactName, 150.0)
-                state { it.dashboardNetBalance == -49.75 && it.totalPayable == 0.0 }
-                val personalRows = confirmed(ledger, "ledger").documents.filter {
-                    it.getString("scope") == "PERSONAL" && it.getBoolean("settlement") == true
-                }
-                val personalCash = confirmed(cash, "cash").documents.filter { it.getString("scope") == "PERSONAL" }
-                check(personalCash.size == 2 && personalRows.size == 2)
-                for (payment in personalRows) {
-                    val transaction = personalCash.single { it.id == "settled_" + payment.id }
-                    check(transaction.getDouble("amount") == payment.getDouble("amount"))
-                    check(transaction.getString("paymentMethod") == "CASH")
-                    check(transaction.getString("type") ==
-                        (if (payment.getString("direction") == "TAKEN") "INCOME" else "EXPENSE"))
-                }
+                verify(2, 399.75, 0.0, -49.75, PERSONAL)
+                stage = "cross-book-check"
                 model.setAccountScope(BUSINESS)
-                state { it.activeScope == BUSINESS && it.dashboardNetBalance == -150.0 }
-                report("PASS personal net 0 to 100.25 to -49.75 and business net remains -150")
+                verify(1, 500.0, 0.0, -150.0)
+                model.setAccountScope(PERSONAL)
+                verify(2, 399.75, 0.0, -49.75, PERSONAL)
+                stage = "edit-collection"
+                val updated = personalReceipt.copy(amount = 150.0)
+                repo.saveLedgerEntry(uid, updated, personalReceipt, true).getOrThrow()
+                verify(2, 350.0, 0.0, 0.0, PERSONAL)
+                stage = "delete-collection"
+                repo.deleteLedgerEntries(uid, listOf(updated)).getOrThrow()
+                verify(1, 500.0, 0.0, -150.0, PERSONAL)
             }
         } finally {
             vm?.viewModelScope?.cancel()
