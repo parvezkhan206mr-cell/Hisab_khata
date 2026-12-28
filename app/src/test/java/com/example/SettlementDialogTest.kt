@@ -35,17 +35,20 @@ class SettlementDialogTest {
             HisabKhataTheme(business = true) {
                 SettlementForm(
                     contact = model.contacts.single(), isBusy = false, strings = stringsFor(AppLanguage.BN),
-                    currency = AppCurrency.BDT, language = AppLanguage.BN, onDismiss = {},
+                    currency = AppCurrency.BDT, language = AppLanguage.BN, currentBalance = 500.0, onDismiss = {},
                     onConfirmSettle = { amount, _ -> saved = amount }
                 )
             }
         }
         compose.onNodeWithTag("settlement_cash_preview").assertTextContains("নগদ বাড়বে · ৳১০০")
+        compose.onNodeWithTag("settlement_net_preview").assertTextContains("৳৫০০ → ৳৬০০")
         compose.onNodeWithTag("settlement_amount").performTextReplacement("101")
+        compose.onNodeWithTag("settlement_net_preview").assertDoesNotExist()
         compose.onNodeWithTag("confirm_settlement").performClick()
         compose.runOnIdle { assertNull(saved) }
         compose.onNodeWithTag("settlement_amount").performTextReplacement("২৫")
         compose.onNodeWithTag("settlement_cash_preview").assertTextContains("নগদ বাড়বে · ৳২৫")
+        compose.onNodeWithTag("settlement_net_preview").assertTextContains("৳৫০০ → ৳৫২৫")
         compose.onNodeWithTag("confirm_settlement").performClick()
         compose.runOnIdle { assertEquals(25.0, saved!!, 0.0) }
     }
@@ -63,5 +66,22 @@ class SettlementDialogTest {
             }
         }
         compose.onNodeWithTag("settlement_cash_preview").assertTextContains("Cash will decrease · ৳55.50")
+        compose.onNodeWithTag("settlement_net_preview").assertDoesNotExist()
+    }
+
+    @Test fun personalPaymentShowsNegativeNetBalance() {
+        val due = LedgerEntryDoc(id = "loan", contactName = "A", direction = "TAKEN", amount = 55.5)
+        val model = DashboardCalculator.build(null, emptyList(), listOf(due), FilterPreferences())
+        compose.setContent {
+            HisabKhataTheme(business = false) {
+                SettlementForm(
+                    contact = model.contacts.single(), isBusy = false, strings = stringsFor(AppLanguage.EN),
+                    currency = AppCurrency.BDT, language = AppLanguage.EN, currentBalance = 50.0,
+                    onDismiss = {}, onConfirmSettle = { _, _ -> }
+                )
+            }
+        }
+        compose.onNodeWithTag("settlement_net_delta").assertTextContains("Net Balance  -৳55.50")
+        compose.onNodeWithTag("settlement_net_preview").assertTextContains("৳50 → -৳5.50")
     }
 }

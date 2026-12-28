@@ -51,7 +51,8 @@ class BookIsolationTest {
     @Test fun businessSummaryAndSameNameContactsStaySeparate() {
         val business = DashboardCalculator.build(null, transactions, ledger, FilterPreferences(activeScope = BUSINESS))
         assertEquals(BusinessTotals(110.50, 55.25, 1.25, 10.0), business.businessTotals)
-        assertEquals(46.50, business.dashboardNetBalance, 0.0)
+        assertEquals(46.50, business.periodNetCashFlow, 0.0)
+        assertEquals(56.50, business.dashboardNetBalance, 0.0)
         assertEquals(56.50, business.walletBalances.first().netBalance, 0.0)
         assertEquals(4, business.filteredTransactions.size)
         assertEquals(5, business.scopedTransactions.size)

@@ -516,7 +516,7 @@ private fun BalanceOverviewCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (business) strings.netCashFlow else strings.netBalance,
+                        text = strings.netBalance,
                         style = MaterialTheme.typography.labelLarge,
                         color = Color.White.copy(alpha = 0.85f)
                     )
@@ -559,6 +559,7 @@ private fun BalanceOverviewCard(
 
             Spacer(Modifier.height(2.dp))
             Text(
+                modifier = Modifier.testTag("dashboard_net_balance"),
                 text = formatMoneyMaybeMasked(model.dashboardNetBalance, model.currency, masked, language = model.language),
                 style = MaterialTheme.typography.displaySmall,
                 color = Color.White,
@@ -566,6 +567,17 @@ private fun BalanceOverviewCard(
                 overflow = TextOverflow.Ellipsis
             )
 
+            if (!model.isDashboardAllTime) {
+                Spacer(Modifier.height(6.dp))
+                val flow = formatMoneyMaybeMasked(model.periodNetCashFlow, model.currency, masked,
+                    showSign = true, isPositive = model.periodNetCashFlow >= 0, language = model.language)
+                Text(
+                    text = "${strings.netCashFlow}  $flow",
+                    modifier = Modifier.testTag("period_net_cash_flow"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.9f)
+                )
+            }
             Spacer(Modifier.height(18.dp))
 
             Row(

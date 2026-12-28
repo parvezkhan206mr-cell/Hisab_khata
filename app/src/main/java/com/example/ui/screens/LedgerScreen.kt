@@ -69,6 +69,8 @@ import com.example.data.StatementExporter
 import com.example.data.StatementPngGenerator
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
+import com.example.i18n.formatMoneyMaybeMasked
+import com.example.model.settlementEntryId
 import com.example.i18n.formatShortDate
 import com.example.model.AccountScope
 import com.example.model.AppCurrency
@@ -87,6 +89,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun LedgerScreen(
+    privacyMasked: Boolean,
     businessName: String,
     model: FinanceDashboardUiModel,
     strings: AppStrings,
@@ -109,6 +112,9 @@ fun LedgerScreen(
         ContactLedgerDetailSheet(
             businessName = businessName,
             contact = activeContact,
+            linkedPayments = remember(model.scopedTransactions) {
+                model.scopedTransactions.mapNotNull { it.settlementEntryId() }.toSet()
+            },
             strings = strings,
             language = model.language,
             currency = model.currency,
@@ -146,6 +152,26 @@ fun LedgerScreen(
                     .padding(vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.netBalance,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = formatMoneyMaybeMasked(model.dashboardNetBalance, model.currency, privacyMasked,
+                            language = model.language),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("ledger_net_balance")
+                    )
+                }
                 // Receivable vs Payable summary card
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -434,6 +460,7 @@ private fun ContactLedgerCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ContactLedgerDetailSheet(
+    linkedPayments: Set<String>,
     businessName: String,
     contact: ContactLedgerSummary,
     strings: AppStrings,
@@ -464,7 +491,7 @@ private fun ContactLedgerDetailSheet(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deleteContactTitle) },
             text = {
-                val warn = contact.scope == AccountScope.BUSINESS && contact.entries.any { it.settlement }
+                val warn = contact.entries.any { it.id in linkedPayments }
                 Text(strings.deleteContactMessage + if (warn) " " + strings.cashDelete else "")
             },
             confirmButton = {
@@ -704,7 +731,9 @@ private fun ContactLedgerDetailSheet(
                 ) { idx ->
                     val entry = contact.entries[idx]
                     val isGiven = entry.parsedDirection() == LedgerDirection.GIVEN
-                    val entryColor = if (isGiven) extended.income else extended.expense
+                    val linked = entry.id in linkedPayments
+                    val positive = if (linked) !isGiven else isGiven
+                    val entryColor = if (positive) extended.income else extended.expense
 
                     Surface(
                         modifier = Modifier
@@ -743,7 +772,7 @@ private fun ContactLedgerDetailSheet(
                                 ) {
                                     Text(
                                         text = when {
-                                            entry.settlement && contact.scope == AccountScope.BUSINESS ->
+                                            linked ->
                                                 if (isGiven) strings.cashOut else strings.cashIn
                                             isGiven -> strings.ledgerGivenLabel
                                             else -> strings.ledgerTakenLabel
@@ -777,7 +806,8 @@ private fun ContactLedgerDetailSheet(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = formatMoney(entry.amount, currency, language = language),
+                                    text = formatMoney(entry.amount, currency, showSign = linked,
+                                        isPositive = positive, language = language),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = entryColor

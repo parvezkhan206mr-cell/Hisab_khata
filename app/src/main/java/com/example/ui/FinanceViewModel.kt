@@ -91,6 +91,7 @@ data class FinanceDashboardUiModel(
     val dashboardIncome: Double,
     val dashboardExpense: Double,
     val dashboardNetBalance: Double,
+    val periodNetCashFlow: Double,
     val todayIncome: Double,
     val todayExpense: Double,
     val todayCount: Int,
@@ -448,7 +449,7 @@ class FinanceViewModel(
                 .onSuccess {
                     _feedback.value = when {
                         !settlement -> StatusFeedback.ENTRY_SAVED
-                        scope == AccountScope.BUSINESS && (linked || previous?.settlement != true) ->
+                        linked || previous?.settlement != true ->
                             StatusFeedback.CASH_SETTLEMENT_SAVED
                         else -> StatusFeedback.SETTLEMENT_SAVED
                     }

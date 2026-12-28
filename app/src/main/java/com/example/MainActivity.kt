@@ -736,6 +736,7 @@ private fun MainLedgerApp(
     if (showLedgerSheet && model != null) {
         AddEditLedgerEntrySheet(
             existing = editingLedgerEntry,
+            currentBalance = model.dashboardNetBalance.takeUnless { prefsState.privacyMasked },
             linkedCash = editingLedgerEntry?.id?.let { id ->
                 model.scopedTransactions.any { it.settlementEntryId() == id }
             } == true,
@@ -785,6 +786,7 @@ private fun MainLedgerApp(
     if (settlingContact != null && model != null) {
         SettleContactDialog(
             contact = settlingContact!!,
+            currentBalance = model.dashboardNetBalance.takeUnless { prefsState.privacyMasked },
             isBusy = isBusy,
             strings = strings,
             currency = model.currency,
@@ -1352,6 +1354,7 @@ private fun MainLedgerApp(
                                     )
 
                                     AppTab.LEDGER -> LedgerScreen(
+                                        privacyMasked = prefsState.privacyMasked,
                                         businessName = prefsState.businessName,
                                         model = state.data,
                                         strings = strings,

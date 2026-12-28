@@ -450,6 +450,7 @@ fun AddEditTransactionSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditLedgerEntrySheet(
+    currentBalance: Double?,
     existing: LedgerEntryDoc?,
     linkedCash: Boolean,
     prefillName: String,
@@ -490,11 +491,11 @@ fun AddEditLedgerEntrySheet(
         mutableStateOf(existing?.settlement ?: false)
     }
     val business = accountScope == AccountScope.BUSINESS
-    val receivableDirection = if (business && settlement) LedgerDirection.TAKEN else LedgerDirection.GIVEN
-    val payableDirection = if (business && settlement) LedgerDirection.GIVEN else LedgerDirection.TAKEN
-    val change = cashChange(accountScope, existing?.settlement == true, settlement, linkedCash)
+    val receivableDirection = if (settlement) LedgerDirection.TAKEN else LedgerDirection.GIVEN
+    val payableDirection = if (settlement) LedgerDirection.GIVEN else LedgerDirection.TAKEN
+    val change = cashChange(existing?.settlement == true, settlement, linkedCash)
     fun toggleSettlement(checked: Boolean) {
-        if (business && checked != settlement) {
+        if (checked != settlement) {
             // Receivables are GIVEN and settle as TAKEN. Payables work in reverse.
             direction = if (direction == LedgerDirection.GIVEN) LedgerDirection.TAKEN else LedgerDirection.GIVEN
         }
@@ -616,8 +617,8 @@ fun AddEditLedgerEntrySheet(
             ) {
                 TypeToggleButton(
                     label = when {
-                        !business -> strings.ledgerGivenLabel
                         settlement -> strings.cashIn
+                        !business -> strings.ledgerGivenLabel
                         else -> strings.receivableLabel
                     },
                     selected = direction == receivableDirection,
@@ -628,8 +629,8 @@ fun AddEditLedgerEntrySheet(
                 )
                 TypeToggleButton(
                     label = when {
-                        !business -> strings.ledgerTakenLabel
                         settlement -> strings.cashOut
+                        !business -> strings.ledgerTakenLabel
                         else -> strings.payableLabel
                     },
                     selected = direction == payableDirection,
@@ -640,7 +641,7 @@ fun AddEditLedgerEntrySheet(
                 )
             }
 
-            if (business) {
+            if (business || settlement || linkedCash) {
                 Text(
                     text = when (change) {
                         CashChange.CREATE -> cashPreview(direction == LedgerDirection.TAKEN, amountText, currency, language, strings)
@@ -651,6 +652,18 @@ fun AddEditLedgerEntrySheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (!isBusy && currentBalance != null && change != CashChange.NONE) {
+                val previous = if (linkedCash && existing != null) {
+                    if (existing.parsedDirection() == LedgerDirection.TAKEN) existing.amount else -existing.amount
+                } else 0.0
+                val next = if (change == CashChange.REMOVE) 0.0 else parseAmountInput(amountText)?.let {
+                    if (direction == LedgerDirection.TAKEN) it else -it
+                }
+                if (next != null) {
+                    BalancePreview(currentBalance, MoneyMath.subtract(next, previous), currency, language, strings)
+                }
             }
 
             if (existing == null && existingContacts.isNotEmpty() && prefillName.isBlank()) {
@@ -780,6 +793,7 @@ fun AddEditLedgerEntrySheet(
 
 @Composable
 fun SettleContactDialog(
+    currentBalance: Double?,
     contact: ContactLedgerSummary,
     isBusy: Boolean,
     strings: AppStrings,
@@ -794,7 +808,7 @@ fun SettleContactDialog(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
         ) {
-            SettlementForm(contact, isBusy, strings, currency, onDismiss, onConfirmSettle, language)
+            SettlementForm(contact, isBusy, strings, currency, onDismiss, onConfirmSettle, language, currentBalance)
         }
     }
 }
@@ -807,7 +821,8 @@ internal fun SettlementForm(
     currency: AppCurrency,
     onDismiss: () -> Unit,
     onConfirmSettle: (Double, String) -> Unit,
-    language: AppLanguage
+    language: AppLanguage,
+    currentBalance: Double? = null
 ) {
     val maxDue = MoneyMath.absValue(contact.netBalance)
     var amountText by remember(contact) {
@@ -831,13 +846,18 @@ internal fun SettlementForm(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (contact.scope == AccountScope.BUSINESS) {
+        val received = MoneyMath.isPositive(contact.netBalance)
+        val amount = parseAmountInput(amountText)
+        if (!isBusy && amount != null && amount <= maxDue) {
             Text(
-                text = cashPreview(MoneyMath.isPositive(contact.netBalance), amountText, currency, language, strings),
+                text = cashPreview(received, amountText, currency, language, strings),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("settlement_cash_preview")
             )
+            if (currentBalance != null) {
+                BalancePreview(currentBalance, if (received) amount else -amount, currency, language, strings)
+            }
         }
         OutlinedTextField(
             value = amountText,
@@ -879,6 +899,35 @@ internal fun SettlementForm(
             ) {
                 Text(strings.confirm)
             }
+        }
+    }
+}
+
+@Composable
+private fun BalancePreview(
+    current: Double, delta: Double, currency: AppCurrency, language: AppLanguage, strings: AppStrings
+) {
+    val before = formatMoney(current, currency, language = language)
+    val after = formatMoney(MoneyMath.add(current, delta), currency, language = language)
+    val change = formatMoney(delta, currency, showSign = true, isPositive = delta >= 0, language = language)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                text = "${strings.netBalance}  $change",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("settlement_net_delta")
+            )
+            Text(
+                text = "$before → $after",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("settlement_net_preview")
+            )
         }
     }
 }

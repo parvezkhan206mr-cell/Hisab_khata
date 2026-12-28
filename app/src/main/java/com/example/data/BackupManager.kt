@@ -14,7 +14,7 @@ import com.example.model.settlementEntryId
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val BACKUP_SCHEMA_VERSION = 2
+const val BACKUP_SCHEMA_VERSION = 3
 private const val MAX_BACKUP_RECORDS = 5000
 
 data class BackupTransactionItem(
@@ -126,7 +126,12 @@ object BackupCodec {
         require(linked.isEmpty()) { "A linked payment is still syncing. Retry the backup after sync." }
         return JSONObject().apply {
             put("app", "HisabKhata")
-            put("schemaVersion", if (hasLinkedCash) BACKUP_SCHEMA_VERSION else 1)
+            // Personal links were introduced in v3. Keep older compatible formats when possible.
+            put("schemaVersion", when {
+                !hasLinkedCash -> 1
+                scope == AccountScope.BUSINESS -> 2
+                else -> BACKUP_SCHEMA_VERSION
+            })
             put("scope", scope.name)
             put("exportedAtMillis", exportedAtMillis)
             put("language", language.name)
@@ -208,7 +213,8 @@ object BackupCodec {
                 val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()).coerceAtLeast(0L)
                 val scope = readScope(obj)
                 val linkedCash = obj.has("linkedCash") && obj.getBoolean("linkedCash")
-                require(!linkedCash || (version >= 2 && scope == AccountScope.BUSINESS && settlement)) {
+                val linkVersion = if (scope == AccountScope.BUSINESS) 2 else 3
+                require(!linkedCash || (version >= linkVersion && settlement && root.has("scope"))) {
                     "Invalid settlement link."
                 }
                 add(

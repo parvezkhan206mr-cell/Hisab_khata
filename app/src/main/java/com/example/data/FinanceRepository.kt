@@ -362,10 +362,10 @@ class FinanceRepository(
             if (previous == null) batch.set(ref, saved.values() + fields)
             else batch.update(ref, saved.values())
 
-            // One commit for the ledger change and its business CASH counterpart.
+            // One commit for the ledger change and its same-book CASH counterpart.
             // Updates leave createdAt untouched, as required by the existing rules.
             val change = cashChange(
-                saved.parsedScope(), previous?.settlement == true, saved.settlement, linked
+                previous?.settlement == true, saved.settlement, linked
             )
             when (change) {
                 CashChange.CREATE, CashChange.UPDATE -> {
@@ -397,7 +397,7 @@ class FinanceRepository(
                 val batch = db.batch()
                 chunk.forEach { entry ->
                     batch.delete(ledgerCol(uid).document(entry.id))
-                    if (entry.parsedScope() == AccountScope.BUSINESS && entry.settlement) {
+                    if (entry.settlement) {
                         batch.delete(transactionsCol(uid).document(settlementCashId(entry.id)))
                     }
                 }

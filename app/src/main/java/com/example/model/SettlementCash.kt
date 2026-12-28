@@ -7,19 +7,17 @@ private const val CASH_PREFIX = "settled_"
 internal fun settlementCashId(entryId: String) = CASH_PREFIX + entryId
 
 internal fun TransactionDoc.settlementEntryId(): String? =
-    if (parsedScope() == AccountScope.BUSINESS && id.startsWith(CASH_PREFIX)) {
+    if (id.startsWith(CASH_PREFIX)) {
         id.removePrefix(CASH_PREFIX).takeIf { it.isNotBlank() }
     } else null
 
 internal enum class CashChange { NONE, CREATE, UPDATE, REMOVE }
 
 internal fun cashChange(
-    scope: AccountScope,
     wasSettlement: Boolean,
     isSettlement: Boolean,
     linked: Boolean
 ): CashChange = when {
-    scope != AccountScope.BUSINESS -> CashChange.NONE
     linked -> if (isSettlement) CashChange.UPDATE else CashChange.REMOVE
     // A historical payment may already have a manually entered cash transaction.
     wasSettlement || !isSettlement -> CashChange.NONE
@@ -27,7 +25,7 @@ internal fun cashChange(
 }
 
 internal fun LedgerEntryDoc.cashTransaction(): TransactionDoc {
-    require(parsedScope() == AccountScope.BUSINESS && settlement && id.isNotBlank())
+    require(settlement && id.isNotBlank() && scope == parsedScope().name)
     val type = when (parsedDirection()) {
         LedgerDirection.TAKEN -> TransactionType.INCOME
         LedgerDirection.GIVEN -> TransactionType.EXPENSE
@@ -43,6 +41,6 @@ internal fun LedgerEntryDoc.cashTransaction(): TransactionDoc {
         note = listOf(contactName.trim(), note.trim()).filter { it.isNotBlank() }
             .joinToString(" · ").take(300),
         dateMillis = dateMillis,
-        scope = AccountScope.BUSINESS.name
+        scope = this.scope
     )
 }

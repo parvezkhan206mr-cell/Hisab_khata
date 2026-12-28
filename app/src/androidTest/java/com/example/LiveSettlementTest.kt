@@ -166,11 +166,12 @@ class LiveSettlementTest {
                     check(totals.sum() == balance)
                     val ui = state {
                         it.activeScope == BUSINESS && it.scopedLedgerEntries.size == rows.size() &&
-                            it.scopedTransactions.size == count && it.totalReceivable == due && it.totalPayable == owed &&
+                            it.dashboardNetBalance == balance && it.scopedTransactions.size == count &&
+                            it.totalReceivable == due && it.totalPayable == owed &&
                             it.walletBalances.single { w -> w.method == PaymentMethod.CASH }.netBalance == balance
                     }
                     check(ui.scopedTransactions.map { it.id }.toSet() == tx.documents.map { it.id }.toSet())
-                    report("PASS $stage serverCashRows=$count receivable=$due payable=$owed cash=$balance")
+                    report("PASS $stage serverCashRows=$count receivable=$due payable=$owed cash=$balance net=${ui.dashboardNetBalance}")
                     return rows.toObjects(LedgerEntryDoc::class.java)
                 }
                 suspend fun settle(name: String, amount: Double) {
@@ -210,6 +211,31 @@ class LiveSettlementTest {
                 model.setAccountScope(PERSONAL)
                 state { it.activeScope == PERSONAL && it.scopedTransactions.isEmpty() && it.scopedLedgerEntries.isEmpty() }
                 report("PASS personal book empty")
+                stage = "personal-collection"
+                for (item in listOf(customer, supplier)) {
+                    repo.saveLedgerEntry(uid, item.copy(scope = PERSONAL.name), null, false).getOrThrow()
+                }
+                state { it.activeScope == PERSONAL && it.contacts.size == 2 && it.dashboardNetBalance == 0.0 }
+                settle(customer.contactName, 100.25)
+                state { it.dashboardNetBalance == 100.25 && it.totalReceivable == 399.75 }
+                stage = "personal-payment"
+                settle(supplier.contactName, 150.0)
+                state { it.dashboardNetBalance == -49.75 && it.totalPayable == 0.0 }
+                val personalRows = confirmed(ledger, "ledger").documents.filter {
+                    it.getString("scope") == "PERSONAL" && it.getBoolean("settlement") == true
+                }
+                val personalCash = confirmed(cash, "cash").documents.filter { it.getString("scope") == "PERSONAL" }
+                check(personalCash.size == 2 && personalRows.size == 2)
+                for (payment in personalRows) {
+                    val transaction = personalCash.single { it.id == "settled_" + payment.id }
+                    check(transaction.getDouble("amount") == payment.getDouble("amount"))
+                    check(transaction.getString("paymentMethod") == "CASH")
+                    check(transaction.getString("type") ==
+                        (if (payment.getString("direction") == "TAKEN") "INCOME" else "EXPENSE"))
+                }
+                model.setAccountScope(BUSINESS)
+                state { it.activeScope == BUSINESS && it.dashboardNetBalance == -150.0 }
+                report("PASS personal net 0 to 100.25 to -49.75 and business net remains -150")
             }
         } finally {
             vm?.viewModelScope?.cancel()

@@ -117,7 +117,7 @@ internal object DashboardCalculator {
 
         val dashboardIncome = dashboardIncomeAcc.value()
         val dashboardExpense = dashboardExpenseAcc.value()
-        val dashboardNetBalance = MoneyMath.subtract(dashboardIncome, dashboardExpense)
+        val periodNetCashFlow = MoneyMath.subtract(dashboardIncome, dashboardExpense)
 
         val categoryBreakdown = if (MoneyMath.isPositive(dashboardExpense)) {
             expenseByCategory.entries
@@ -182,7 +182,7 @@ internal object DashboardCalculator {
         val expenseChangePercent = MoneyMath.percentChange(selectedMonthExpense, previousMonthExpense)
 
         val savingsRatePercent = if (MoneyMath.isPositive(dashboardIncome)) {
-            ((dashboardNetBalance / dashboardIncome) * 100.0).toInt().coerceIn(-999, 100)
+            ((periodNetCashFlow / dashboardIncome) * 100.0).toInt().coerceIn(-999, 100)
         } else {
             null
         }
@@ -244,7 +244,10 @@ internal object DashboardCalculator {
             } else null,
             dashboardIncome = dashboardIncome,
             dashboardExpense = dashboardExpense,
-            dashboardNetBalance = dashboardNetBalance,
+            // Net Balance is the current book across all wallets and all dates. The
+            // linked transaction already includes each payment exactly once.
+            dashboardNetBalance = MoneyMath.sum(walletBalances.map { it.netBalance }),
+            periodNetCashFlow = periodNetCashFlow,
             todayIncome = todayIncomeAcc.value(),
             todayExpense = todayExpenseAcc.value(),
             todayCount = todayCount,
