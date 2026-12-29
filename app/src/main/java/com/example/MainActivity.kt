@@ -206,7 +206,13 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
             HisabKhataTheme(darkTheme = darkTheme, business = prefsState.accountScope == AccountScope.BUSINESS) {
-                LaunchContent { AppNavigation(premiumPrefs = premiumPrefs) }
+                LaunchContent { opening ->
+                    // Start signed-in ledger loading immediately. The signed-out form can wait
+                    // for the intro, avoiding a second expensive layout behind the animation.
+                    if (!opening || Firebase.auth.currentUser != null) {
+                        AppNavigation(premiumPrefs = premiumPrefs)
+                    }
+                }
             }
         }
     }

@@ -15,7 +15,11 @@ export ANDROID_AVD_HOME="$ANDROID_EMULATOR_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 avd="$ANDROID_AVD_HOME/hisab-start.avd"
 
-sdkmanager --install "platform-tools" "emulator" "$image" > "$work/sdk.log" || { tail -n 20 "$work/sdk.log"; exit 1; }
+for attempt in 1 2 3; do
+    if sdkmanager --install "platform-tools" "emulator" "$image" > "$work/sdk.log"; then break; fi
+    if [[ "$attempt" == 3 ]]; then tail -n 20 "$work/sdk.log"; exit 1; fi
+    sleep 5
+done
 avdmanager create avd --force --name hisab-start --package "$image" --device pixel_2 --path "$avd" <<<no
 test -s "$avd/config.ini"
 # An explicit pointer also supports tools that write their index outside ANDROID_AVD_HOME.
@@ -76,9 +80,10 @@ while time.monotonic() < end:
     # Raw screencap has a version-specific header followed by RGBA pixels.
     center = frame[-w*h*4:][(h//3)*w*4:(2*h//3)*w*4]
     positions = {pixel.start() for pixel in blue.finditer(center)}
-    if min(len(positions), len(navy.findall(center))) < 900:
+    if min(len(positions), len(navy.findall(center))) < w * h // 1700:
         continue
     samples += 1
+    print("Loader pixels", len(positions), "changed", len(first ^ positions) if first else 0)
     if first is None:
         first = positions
     elif len(first ^ positions) > len(first) // 10:
@@ -116,8 +121,13 @@ check_start() {
 }
 echo "Testing first launch"
 check_start
-echo "Testing cold restart"
+echo "Testing cold restart at compact resolution"
+adb shell wm size 540x960
+adb shell wm density 210
+sleep 1
 check_start
+adb shell wm size reset
+adb shell wm density reset
 grep -q "Loading animation verified" "$work/loader-checks" || {
     echo "::error::Could not verify two distinct animation frames across both launches."
     exit 1

@@ -2,9 +2,6 @@ package com.example.ui.components
 
 import android.animation.ValueAnimator
 import android.os.Build
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,10 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,9 +36,10 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.awaitOrNull
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 private fun motionEnabled() =
@@ -50,10 +47,10 @@ private fun motionEnabled() =
 
 /** Keep navigation and account loading running behind one bounded, cold-start animation. */
 @Composable
-internal fun LaunchContent(content: @Composable () -> Unit) {
+internal fun LaunchContent(content: @Composable (Boolean) -> Unit) {
     var opening by rememberSaveable { mutableStateOf(motionEnabled()) }
     Box(Modifier.fillMaxSize()) {
-        Box(if (opening) Modifier.clearAndSetSemantics { } else Modifier) { content() }
+        Box(if (opening) Modifier.clearAndSetSemantics { } else Modifier) { content(opening) }
         if (opening) {
             Surface(
                 modifier = Modifier.fillMaxSize().testTag("launch_loading"),
@@ -89,17 +86,21 @@ internal fun AppLoading(size: Dp, onIntroFinished: (() -> Unit)? = null) {
         contentAlignment = Alignment.Center
     ) {
         if (onIntroFinished != null) {
-            val frame = remember { Animatable(0f) }
-            LaunchedEffect(Unit) {
-                // A slow or malformed resource must never trap the user on startup.
+            LaunchedEffect(result) {
+                // Start the time budget on the first display frame, not while cold-start work runs.
+                withFrameNanos { }
                 withTimeoutOrNull(1500L) {
-                    snapshotFlow { result.isComplete }.first { it }
-                    val clip = result.value ?: return@withTimeoutOrNull
-                    frame.animateTo(1f, tween(clip.duration.toInt().coerceAtLeast(1), easing = LinearEasing))
+                    val clip = result.awaitOrNull() ?: return@withTimeoutOrNull
+                    withFrameNanos { }
+                    delay(clip.duration.toLong())
                 }
                 onIntroFinished()
             }
-            LottieAnimation(composition, progress = { frame.value }, modifier = Modifier.fillMaxSize())
+            LottieAnimation(
+                composition = composition,
+                modifier = Modifier.fillMaxSize(),
+                iterations = 1
+            )
         } else if (result.isFailure) {
             CircularProgressIndicator(modifier = Modifier.size(size * 0.65f), strokeWidth = 2.dp)
         } else {
