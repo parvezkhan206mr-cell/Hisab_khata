@@ -14,8 +14,8 @@ android {
     applicationId = "com.aistudio.hisabkhata.mrxqkp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "1.2.2"
+    versionCode = 9
+    versionName = "1.2.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -94,6 +94,7 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
+  implementation("com.airbnb.android:lottie-compose:6.7.1")
   // implementation(libs.androidx.camera.camera2)
   // implementation(libs.androidx.camera.core)
   // implementation(libs.androidx.camera.lifecycle)

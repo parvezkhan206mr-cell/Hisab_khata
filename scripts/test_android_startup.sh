@@ -53,11 +53,41 @@ if [[ -n "${2:-}" ]]; then
     exit 0
 fi
 
+# Observe the blue/navy animation on the clean test device without saving screen images.
+sample_loader() {
+    python3 - <<'PYTHON'
+import re, struct, subprocess, time
+
+blue = re.compile(rb'[\x06-\x0a][\x55-\x59][\x9e-\xa2]\xff')
+navy = re.compile(rb'[\x15-\x19][\x25-\x29][\x38-\x3c]\xff')
+counts = []
+end = time.monotonic() + 2.0
+while time.monotonic() < end:
+    frame = subprocess.check_output(["adb", "exec-out", "screencap"])
+    if len(frame) < 16:
+        continue
+    w, h, fmt = struct.unpack_from("<III", frame)
+    if fmt not in (1, 2) or len(frame) < w * h * 4:
+        continue
+    # Raw screencap has a version-specific header followed by RGBA pixels.
+    center = frame[-w*h*4:][(h//3)*w*4:(2*h//3)*w*4]
+    area = len(blue.findall(center))
+    if min(area, len(navy.findall(center))) > 900:
+        counts.append(area)
+    if len(counts) >= 2 and max(counts) - min(counts) > 100:
+        print("Loading animation verified on screen: both colors and changing frames.")
+        break
+else:
+    print("Loading frame samples captured:", len(counts))
+PYTHON
+}
+
 # Check for rendered Compose content, not just a successful activity start.
 check_start() {
     adb shell am force-stop "$package"
     adb logcat -b crash -c
     adb shell am start -W -n "$package/com.example.MainActivity"
+    sample_loader | tee -a "$work/loader-checks"
     for attempt in {1..12}; do
         sleep 2
         if ! adb shell pidof "$package" > /dev/null; then break; fi

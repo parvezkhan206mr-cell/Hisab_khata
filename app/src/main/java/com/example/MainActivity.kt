@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -97,6 +96,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import com.example.ui.components.AppLoading
 import com.example.data.AppThemeMode
 import com.example.data.BackupCodec
 import com.example.data.BackupPayload
@@ -129,6 +129,7 @@ import com.example.ui.DashboardPeriodMode
 import com.example.ui.FinanceDashboardUiModel
 import com.example.ui.FinanceViewModel
 import com.example.ui.StatusFeedback
+import com.example.ui.components.LaunchContent
 import com.example.ui.components.AdBanner
 import com.example.ui.components.BookSwitcher
 import com.example.ui.components.LanguageTogglePill
@@ -205,7 +206,7 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
             HisabKhataTheme(darkTheme = darkTheme, business = prefsState.accountScope == AccountScope.BUSINESS) {
-                AppNavigation(premiumPrefs = premiumPrefs)
+                LaunchContent { AppNavigation(premiumPrefs = premiumPrefs) }
             }
         }
     }
@@ -216,7 +217,7 @@ fun AppNavigation(
     premiumPrefs: PremiumPreferences,
     auth: FirebaseAuth = Firebase.auth
 ) {
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val currentUser by remember(auth) { auth.authStateFlow() }.collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -278,7 +279,7 @@ fun AppNavigation(
     if (endingSession) {
         BackHandler {}
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            AppLoading(88.dp)
         }
     } else if (user == null) {
         AuthScreen(onAuthSuccess = { sessionMessage = null }, initialMessage = sessionMessage)
@@ -1227,10 +1228,7 @@ private fun MainLedgerApp(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(40.dp),
-                                        strokeWidth = 3.dp
-                                    )
+                                    AppLoading(92.dp)
                                     Spacer(Modifier.height(14.dp))
                                     Text(
                                         text = strings.loadingData,

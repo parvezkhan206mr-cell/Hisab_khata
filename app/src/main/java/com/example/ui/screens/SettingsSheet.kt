@@ -45,7 +45,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -74,6 +73,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.AppLoading
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppThemeMode
@@ -330,10 +330,7 @@ fun SettingsSheet(
                             modifier = Modifier.testTag("sync_now_button")
                         ) {
                             if (isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp
-                                )
+                                AppLoading(22.dp)
                                 Spacer(Modifier.width(6.dp))
                                 Text(strings.syncing, style = MaterialTheme.typography.labelMedium)
                             } else {
@@ -893,10 +890,7 @@ fun SettingsSheet(
                             modifier = Modifier.testTag("check_updates_button")
                         ) {
                             if (updateState.isChecking) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp
-                                )
+                                AppLoading(22.dp)
                                 Spacer(Modifier.width(6.dp))
                                 Text(strings.checkingForUpdates, style = MaterialTheme.typography.labelMedium)
                             } else {

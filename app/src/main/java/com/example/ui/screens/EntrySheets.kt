@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.ui.components.AppLoading
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatShortDate
@@ -438,7 +439,7 @@ fun AddEditTransactionSheet(
                     .testTag("save_transaction_button"),
                 shape = MaterialTheme.shapes.medium
             ) {
-                Text(
+                if (isBusy) AppLoading(28.dp) else Text(
                     text = if (existing == null) strings.saveEntry else strings.updateEntry,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -782,7 +783,7 @@ fun AddEditLedgerEntrySheet(
                     .testTag("save_ledger_button"),
                 shape = MaterialTheme.shapes.medium
             ) {
-                Text(
+                if (isBusy) AppLoading(28.dp) else Text(
                     text = if (existing == null) strings.saveEntry else strings.updateEntry,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -897,7 +898,7 @@ internal fun SettlementForm(
                     }
                 }
             ) {
-                Text(strings.confirm)
+                if (isBusy) AppLoading(24.dp) else Text(strings.confirm)
             }
         }
     }
