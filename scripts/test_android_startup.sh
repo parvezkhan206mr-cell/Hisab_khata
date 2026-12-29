@@ -56,14 +56,18 @@ fi
 # Observe the blue/navy animation on the clean test device without saving screen images.
 sample_loader() {
     python3 - <<'PYTHON'
-import re, struct, subprocess, time
+import gzip, re, struct, subprocess, time
 
 blue = re.compile(rb'[\x06-\x0a][\x55-\x59][\x9e-\xa2]\xff')
 navy = re.compile(rb'[\x15-\x19][\x25-\x29][\x38-\x3c]\xff')
-counts = []
-end = time.monotonic() + 2.0
+# Compress flat-color frames on the emulator. Transferring a full raw display over
+# adb can take longer than a complete cycle of the supplied animation.
+first = None
+samples = 0
+end = time.monotonic() + 2.5
 while time.monotonic() < end:
-    frame = subprocess.check_output(["adb", "exec-out", "screencap"])
+    data = subprocess.check_output(["adb", "exec-out", "screencap | gzip -1"])
+    frame = gzip.decompress(data)
     if len(frame) < 16:
         continue
     w, h, fmt = struct.unpack_from("<III", frame)
@@ -71,14 +75,17 @@ while time.monotonic() < end:
         continue
     # Raw screencap has a version-specific header followed by RGBA pixels.
     center = frame[-w*h*4:][(h//3)*w*4:(2*h//3)*w*4]
-    area = len(blue.findall(center))
-    if min(area, len(navy.findall(center))) > 900:
-        counts.append(area)
-    if len(counts) >= 2 and max(counts) - min(counts) > 100:
+    positions = {pixel.start() for pixel in blue.finditer(center)}
+    if min(len(positions), len(navy.findall(center))) < 900:
+        continue
+    samples += 1
+    if first is None:
+        first = positions
+    elif len(first ^ positions) > len(first) // 10:
         print("Loading animation verified on screen: both colors and changing frames.")
         break
 else:
-    print("Loading frame samples captured:", len(counts))
+    print("Loading frame samples captured:", samples)
 PYTHON
 }
 
@@ -111,5 +118,9 @@ echo "Testing first launch"
 check_start
 echo "Testing cold restart"
 check_start
+grep -q "Loading animation verified" "$work/loader-checks" || {
+    echo "::error::Could not verify two distinct animation frames across both launches."
+    exit 1
+}
 echo "Testing a staged update after process restart"
 bash scripts/test_android_update.sh "$apk"
