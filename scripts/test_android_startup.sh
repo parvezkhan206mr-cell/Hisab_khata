@@ -156,7 +156,7 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     for source in "$old" "$apk"; do
         echo "Verifying $source"
         "$tools/apksigner" verify --verbose --print-certs "$source" > "$source.certs"
-        if ! awk 'tolower($0) ~ /^signer .*certificate sha-256 digest:/ {
+        if ! awk 'tolower($0) ~ /^(v[0-9.]+ )?signer[: ]+.*certificate sha-256 digest:/ {
             gsub(/:/, "", $NF)
             if (length($NF) != 64 || $NF !~ /^[[:xdigit:]]+$/) exit 1
             print tolower($NF)
