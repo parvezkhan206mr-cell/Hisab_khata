@@ -224,8 +224,8 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     # Also exercise the last shipped APK. Check both known fingerprints before installing.
     current="$work/current.apk"
     curl --fail --silent --show-error --location --retry 3 --max-time 90 \
-        'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.2.5-build/app-debug.apk' -o "$current"
-    echo 'fe126f8197cba7660543bf8cc58ef9010cef0d0d4cbee75d751d91f276c0a635'"  $current" | sha256sum -c -
+        'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.2.6-build/app-debug.apk' -o "$current"
+    echo '5e7b5e2cc034764e7d51a7e89d83a6dfd9f6b3a982e912e48f945f01610d1ced'"  $current" | sha256sum -c -
     tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1 | xargs dirname)
     # SDK versions vary in how they label the signer. Require a nonempty
     # SHA-256 fingerprint and compare the complete signer sets before installing.
@@ -249,11 +249,11 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     echo "APK signer SHA-256 matches the published 1.1.2 APK"
     adb shell dumpsys package "$package" > "$work/installed.txt"
     version=$(awk -F= '/^[[:space:]]*versionName=/{print $2; exit}' "$work/installed.txt" | tr -d '\r')
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 && "$version" != 1.2.5 ]] || {
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 && "$version" != 1.2.6 ]] || {
         echo "::error::Could not identify a newer installed version"
         exit 1
     }
-    echo "Testing 1.1.2 through 1.2.5 to $version"
+    echo "Testing 1.1.2 through 1.2.6 to $version"
     sha256sum "$apk"
 
     # Reset only the disposable clean-install test, then preserve app files across the upgrade.
@@ -262,10 +262,10 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     adb install "$old"
     adb shell "run-as $package sh -c 'mkdir -p files && echo keep > files/upgrade-check'"
     adb install -r "$current"
-    adb shell dumpsys package "$package" | grep -F "versionName=1.2.5"
+    adb shell dumpsys package "$package" | grep -F "versionName=1.2.6"
     adb shell "run-as $package cat files/upgrade-check" | grep -F keep
     if [[ $api == 34 ]]; then
-        # Resume a completed download inside the real 1.2.5 updater, using the unmodified new APK.
+        # Resume a completed download inside the real 1.2.6 updater, using the unmodified new APK.
         adb shell cmd appops set "$package" REQUEST_INSTALL_PACKAGES allow
         adb shell -T "run-as $package sh -c 'mkdir -p cache shared_prefs && cat > cache/hisabkhata-update.apk'" < "$apk"
         adb shell -T "run-as $package sh -c 'cat > shared_prefs/app_updates.xml'" <<XML
@@ -293,7 +293,37 @@ XML
         exit 1
     fi
     check_start
-    echo "Verified 1.1.2 -> 1.2.5 -> $version upgrade, retained app file and relaunched on API $api"
+    echo "Verified 1.1.2 -> 1.2.6 -> $version upgrade, retained app file and relaunched on API $api"
+
+    # Some launchers expose only an icon in Overview. Check which activity
+    # owns the recent task and the label packaged for it on the device.
+    adb shell dumpsys activity recents > "$work/tasks.txt"
+    grep -F "$package/com.example.MainActivity" "$work/tasks.txt" || {
+        echo "::error::MainActivity missing from Android's recent tasks"
+        grep -F 'Recent #' "$work/tasks.txt" || true
+        exit 1
+    }
+    installed=$(adb shell pm path "$package" | tr -d '\r' | sed -n 's/^package:\(.*\/base.apk\)$/\1/p')
+    adb pull "$installed" "$work/installed.apk"
+    "$tools/aapt" dump badging "$work/installed.apk" > "$work/badging.txt"
+    grep -F "launchable-activity: name='com.example.MainActivity'" "$work/badging.txt" | grep -F "label='Khata 2X'" || {
+        echo "::error::Incorrect installed activity label"
+        grep -E '^(application:|launchable-activity:)' "$work/badging.txt" || true
+        exit 1
+    }
+    echo "Verified the Recents activity and installed label on API $api"
+
+    # Reject the previous title if the launcher also exposes it to accessibility.
+    adb shell input keyevent KEYCODE_APP_SWITCH
+    sleep 2
+    if adb shell uiautomator dump /sdcard/recents.xml >/dev/null 2>&1 &&
+        adb exec-out cat /sdcard/recents.xml > "$work/recents.xml"; then
+        grep -oE '(text|content-desc)="[^"]*Khata[^"]*"' "$work/recents.xml" || true
+        if grep -Fq 'Khata 2X - Personal' "$work/recents.xml"; then
+            echo "::error::The Recents card still includes the full title."
+            exit 1
+        fi
+    fi
 fi
 
 echo "Testing a staged update after process restart"
