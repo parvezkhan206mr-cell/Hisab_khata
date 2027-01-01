@@ -1,6 +1,8 @@
 package com.example
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -91,18 +93,21 @@ class StatementDownloadTest {
         val bitmap = Bitmap.createBitmap(80, 120, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.BLUE)
         compose.runOnIdle { save.start(bitmap, "HisabKhata", AppLanguage.BN) }
-        compose.waitUntil(15000) { code != null }
+        compose.waitUntil(15000) { compose.runOnIdle { code != null } }
         compose.runOnIdle { unlocked.value = false }
         compose.runOnIdle {
             bitmap.recycle()
-            assertTrue(registry.dispatchResult(checkNotNull(code), Uri.fromFile(output)))
+            val result = Intent().setData(Uri.fromFile(output))
+            assertTrue(registry.dispatchResult(checkNotNull(code), Activity.RESULT_OK, result))
         }
         compose.runOnIdle {
             assertTrue(save.busy)
             assertFalse(output.exists())
             unlocked.value = true
         }
-        compose.waitUntil(15000) { !save.busy }
+        // Pump the paused Robolectric main looper as well as the Compose test clock.
+        // The effect must see the unlock before the IO dispatcher can finish the write.
+        compose.waitUntil(15000) { compose.runOnIdle { !save.busy } }
         val decoded = checkNotNull(BitmapFactory.decodeFile(output.path))
         assertEquals(android.graphics.Color.BLUE, decoded.getPixel(12, 12))
         decoded.recycle()
