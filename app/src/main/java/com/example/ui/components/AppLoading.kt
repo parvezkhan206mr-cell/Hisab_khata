@@ -2,14 +2,12 @@ package com.example.ui.components
 
 import android.animation.ValueAnimator
 import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,8 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,12 +40,13 @@ import com.example.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val INTRO_SPEED = 1.35f
+// Play the full 90-frame timeline in 800 ms, retaining the existing 900 ms limit.
+private const val INTRO_SPEED = 3.75f
 
 private fun motionEnabled() =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
-/** Keep navigation and account loading running behind one bounded, cold-start animation. */
+/** Returning users can reach the PIN gate or dashboard without an intro delay. */
 @Composable
 internal fun LaunchContent(showIntro: Boolean, content: @Composable (Boolean) -> Unit) {
     var opening by rememberSaveable { mutableStateOf(showIntro && motionEnabled()) }
@@ -74,45 +73,58 @@ internal fun LaunchContent(showIntro: Boolean, content: @Composable (Boolean) ->
     }
 }
 
-/** The bundled animation uses dark fills, so keep a light backing on dark surfaces and buttons. */
 @Composable
 internal fun AppLoading(size: Dp, onIntroFinished: (() -> Unit)? = null) {
+    BookMotion(
+        modifier = Modifier.size(size).testTag("app_loading").progressSemantics(),
+        repeat = onIntroFinished == null,
+        onIntroFinished = onIntroFinished
+    )
+}
+
+/** Decorative, one-shot playback. The PIN keypad stays usable throughout. */
+@Composable
+internal fun PinLogo(modifier: Modifier) = BookMotion(modifier, repeat = false)
+
+@Composable
+private fun BookMotion(
+    modifier: Modifier,
+    repeat: Boolean,
+    onIntroFinished: (() -> Unit)? = null
+) {
+    if (!motionEnabled()) {
+        LaunchedEffect(Unit) { onIntroFinished?.invoke() }
+        ResourceImage(R.drawable.ic_hisabkhata_logo, null, modifier, ContentScale.Fit)
+        return
+    }
     val result = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.loading))
-    val composition = result.value
-    val backing = if (size <= 36.dp || MaterialTheme.colorScheme.surface.luminance() < 0.4f) {
-        Color(0xFFF5F8FC)
-    } else Color.Transparent
-    Box(
-        modifier = Modifier.size(size).background(backing, CircleShape)
-            .testTag("app_loading").progressSemantics(),
-        contentAlignment = Alignment.Center
-    ) {
-        if (onIntroFinished != null) {
-            LaunchedEffect(result) {
-                // Start the time budget on the first display frame, not while cold-start work runs.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    if (onIntroFinished != null) {
+        LaunchedEffect(result) {
+            withFrameNanos { }
+            withTimeoutOrNull(900L) {
+                val clip = result.awaitOrNull() ?: return@withTimeoutOrNull
                 withFrameNanos { }
-                withTimeoutOrNull(900L) {
-                    val clip = result.awaitOrNull() ?: return@withTimeoutOrNull
-                    withFrameNanos { }
-                    delay((clip.duration / INTRO_SPEED).toLong())
-                }
-                onIntroFinished()
+                delay((clip.duration / INTRO_SPEED).toLong())
             }
-            LottieAnimation(
-                composition = composition,
-                modifier = Modifier.fillMaxSize(),
-                speed = INTRO_SPEED,
-                iterations = 1
+            onIntroFinished()
+        }
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        when {
+            result.isFailure && repeat -> CircularProgressIndicator(
+                modifier = Modifier.fillMaxSize(0.7f), strokeWidth = 2.dp
             )
-        } else if (result.isFailure) {
-            CircularProgressIndicator(modifier = Modifier.size(size * 0.65f), strokeWidth = 2.dp)
-        } else {
-            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-            LottieAnimation(
-                composition = composition,
-                modifier = Modifier.fillMaxSize(),
-                isPlaying = lifecycle.isAtLeast(Lifecycle.State.STARTED) && motionEnabled(),
-                iterations = LottieConstants.IterateForever
+            result.isFailure -> ResourceImage(
+                R.drawable.ic_hisabkhata_logo, null, Modifier.fillMaxSize(), ContentScale.Fit
+            )
+            else -> LottieAnimation(
+                composition = result.value,
+                // The artwork occupies 63% of the supplied canvas at rest.
+                modifier = Modifier.fillMaxSize().scale(1.4f),
+                isPlaying = lifecycle.isAtLeast(Lifecycle.State.STARTED),
+                speed = if (onIntroFinished != null) INTRO_SPEED else 1f,
+                iterations = if (repeat) LottieConstants.IterateForever else 1
             )
         }
     }

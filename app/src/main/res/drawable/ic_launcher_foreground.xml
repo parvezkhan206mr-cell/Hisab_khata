@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_hisabkhata_logo"
-        android:gravity="center" />
-</layer-list>
+<!-- Keep the book and the 2X badge inside circular and squircle launcher masks. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="11%">
+    <bitmap
+        android:src="@drawable/ic_hisabkhata_logo"
+        android:filter="true"
+        android:gravity="fill" />
+</inset>
