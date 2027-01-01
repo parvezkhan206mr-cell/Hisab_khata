@@ -19,4 +19,13 @@ class ExampleRobolectricTest {
     assertEquals("Khata 2X", appName)
     assertEquals("Khata 2X - Personal & Shop", context.getString(R.string.app_title))
   }
+
+  @Test
+  fun `Recents uses the short name even when the launcher filter has its own label`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val pm = context.packageManager
+    val main = requireNotNull(pm.getLaunchIntentForPackage(context.packageName)?.component)
+    val activity = pm.getActivityInfo(main, 0)
+    assertEquals("Khata 2X", activity.loadLabel(pm).toString())
+  }
 }
