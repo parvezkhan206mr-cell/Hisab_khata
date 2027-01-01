@@ -59,11 +59,15 @@ class BusinessPanelTest {
             assertTrue(it(layouts))
         }
         val layout = layouts.single()
-        assertFalse("size=${layout.size}, lines=${layout.lineCount}, width=${layout.getLineRight(0) - layout.getLineLeft(0)}, " +
-            "font=${layout.layoutInput.style.fontSize}, constraints=${layout.layoutInput.constraints}",
-            layout.hasVisualOverflow)
-        assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
-        assertEquals(amount.length, layout.getLineEnd(layout.lineCount - 1))
+        assertEquals(1, layout.lineCount)
+        assertFalse(layout.isLineEllipsized(0))
+        assertEquals(amount.length, layout.getLineEnd(0, visibleEnd = true))
+        for (i in amount.indices) {
+            val box = layout.getBoundingBox(i)
+            assertTrue("Character $i at $box outside ${layout.size}", box.width > 0f &&
+                box.left >= 0f && box.right <= layout.size.width &&
+                box.top >= 0f && box.bottom <= layout.size.height)
+        }
     }
 
     @Test fun actualTouchesSwitchBooksOnceEachWithMotionEnabled() {

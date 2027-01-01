@@ -623,7 +623,7 @@ internal fun FittedAmount(text: String, style: TextStyle, color: Color, modifier
                 style.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
             }
         }
-        Text(text, style = fitted, color = color)
+        Text(text, modifier = Modifier.fillMaxWidth(), style = fitted, color = color)
     }
 }
 

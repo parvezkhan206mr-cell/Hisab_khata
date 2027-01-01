@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +47,10 @@ internal fun rememberStatementSave(userId: String, unlocked: Boolean): Statement
 
     fun notifyResult(success: Boolean) {
         val strings = stringsFor(if (bengali) AppLanguage.BN else AppLanguage.EN)
-        Toast.makeText(app, if (success) strings.pngExportSuccess else strings.pngExportError, Toast.LENGTH_LONG).show()
+        val message = if (success) strings.pngExportSuccess else strings.pngExportError
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+        }
     }
 
     fun clearRequest() {
@@ -68,16 +73,17 @@ internal fun rememberStatementSave(userId: String, unlocked: Boolean): Statement
         }
         val target = destination ?: return@LaunchedEffect
         if (!unlocked) return@LaunchedEffect
-        try {
+        val copied = try {
             withContext(Dispatchers.IO) { StatementDownload.copyTo(app, current, target) }
-            notifyResult(true)
+            true
         } catch (cancelled: CancellationException) {
             // A new composition can retry a complete copy from the original private file.
             throw cancelled
         } catch (_: Exception) {
-            notifyResult(false)
+            false
         }
         clearRequest()
+        notifyResult(copied)
     }
 
     return StatementSave(preparing || ticket != null) { bitmap, prefix, language ->
