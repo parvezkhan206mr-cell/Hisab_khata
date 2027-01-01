@@ -14,8 +14,8 @@ class StartupStringsTest {
         // Actually initialize both catalogs so invalid constructor descriptors fail CI.
         val en = stringsFor(AppLanguage.EN)
         val bn = stringsFor(AppLanguage.BN)
-        assertEquals("HisabKhata", en.appTitle)
-        assertEquals("হিসাবখাতা", bn.appTitle)
+        assertEquals("Khata 2X", en.appTitle)
+        assertEquals("Khata 2X", bn.appTitle)
         assertEquals("Sign in with Google", en.signInWithGoogle)
         assertEquals("গুগল দিয়ে সাইন ইন করুন", bn.signInWithGoogle)
         assertEquals("Dashboard", en.tabDashboard)

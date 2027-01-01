@@ -96,7 +96,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.Shield,
                 title = "৪. তৃতীয় পক্ষের সাথে ডেটা শেয়ার ও বিজ্ঞাপন",
-                body = "হিসাবখাতা আপনার ব্যক্তিগত হিসাব বা আর্থিক লেনদেনের তথ্য কখনো বিক্রি করে না এবং বিজ্ঞাপনদাতাদের সাথে শেয়ার করে না। অ্যাকাউন্ট সিঙ্কের জন্য Google Firebase এবং ব্যানার বিজ্ঞাপন দেখানোর জন্য Google Mobile Ads (AdMob) ব্যবহৃত হয়।"
+                body = "Khata 2X আপনার ব্যক্তিগত হিসাব বা আর্থিক লেনদেনের তথ্য কখনো বিক্রি করে না এবং বিজ্ঞাপনদাতাদের সাথে শেয়ার করে না। অ্যাকাউন্ট সিঙ্কের জন্য Google Firebase এবং ব্যানার বিজ্ঞাপন দেখানোর জন্য Google Mobile Ads (AdMob) ব্যবহৃত হয়।"
             ),
             PolicySection(
                 icon = Icons.Outlined.DeleteSweep,
@@ -134,7 +134,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.Shield,
                 title = "4. Data Sharing, Third Parties & Ads",
-                body = "HisabKhata does not sell, rent, or trade your personal or financial ledger data, and never shares your income, expense, or contact records with advertisers. Google Firebase Authentication and Cloud Firestore are used to sync your account, and Google Mobile Ads (AdMob) is used to display banner ads."
+                body = "Khata 2X does not sell, rent, or trade your personal or financial ledger data, and never shares your income, expense, or contact records with advertisers. Google Firebase Authentication and Cloud Firestore are used to sync your account, and Google Mobile Ads (AdMob) is used to display banner ads."
             ),
             PolicySection(
                 icon = Icons.Outlined.DeleteSweep,
@@ -144,7 +144,7 @@ fun PrivacyPolicySheet(
             PolicySection(
                 icon = Icons.Outlined.ChildCare,
                 title = "6. Children's Privacy",
-                body = "HisabKhata is not directed to children under the age of 13, and we do not knowingly collect personal information from children."
+                body = "Khata 2X is not directed to children under the age of 13, and we do not knowingly collect personal information from children."
             ),
             PolicySection(
                 icon = Icons.Outlined.SupportAgent,

@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.PinLogo
 import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -85,18 +86,17 @@ fun PinLockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(top = 40.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(Modifier.size(64.dp)) {
+                    PinLogo(Modifier.fillMaxSize())
                     Icon(
                         imageVector = Icons.Outlined.Lock,
                         contentDescription = strings.pinLockTitle,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(3.dp)
                     )
                 }
                 Spacer(Modifier.height(18.dp))

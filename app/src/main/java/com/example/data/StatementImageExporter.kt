@@ -48,7 +48,7 @@ object StatementImageExporter {
         val red = android.graphics.Color.rgb(202, 73, 73)
         paint.color = navy
         canvas.drawRoundRect(RectF(36f, 30f, 1164f, 145f), 24f, 24f, paint)
-        draw(if (bn) "হিসাবখাতা — সম্পূর্ণ স্টেটমেন্ট" else "HisabKhata — Full Statement", 70f, 92f, 42f, android.graphics.Color.WHITE, true)
+        draw(if (bn) "Khata 2X — সম্পূর্ণ স্টেটমেন্ট" else "Khata 2X — Full Statement", 70f, 92f, 42f, android.graphics.Color.WHITE, true)
         draw(if (bn) "মোট হিসাব ও লেনদেনের সারাংশ" else "Complete account and transaction summary", 72f, 126f, 22f, android.graphics.Color.LTGRAY)
         draw(if (bn) "মোট আয়" else "TOTAL INCOME", 70f, 205f, 22f, muted, true)
         draw(money(income), 70f, 250f, 34f, green, true)

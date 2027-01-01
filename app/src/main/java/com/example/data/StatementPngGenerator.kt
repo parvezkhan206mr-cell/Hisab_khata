@@ -418,8 +418,8 @@ object StatementPngGenerator {
         }
 
         // Brand title next to logo
-        drawStaticText(canvas, "HisabKhata", PADDING + 102f, 40f, 520f, textPaint(34f, Color.WHITE, bold = true))
-        drawStaticText(canvas, "হিসাবখাতা", PADDING + 102f, 82f, 520f, textPaint(22f, Color.argb(220, 255, 255, 255)))
+        drawStaticText(canvas, "Khata 2X", PADDING + 102f, 40f, 520f, textPaint(34f, Color.WHITE, bold = true))
+        drawStaticText(canvas, "Personal & Shop", PADDING + 102f, 82f, 520f, textPaint(22f, Color.argb(220, 255, 255, 255)))
 
         // Scope pill top-right
         val badgePaint = textPaint(20f, COLOR_BRAND_DARK, bold = true)
@@ -651,9 +651,9 @@ object StatementPngGenerator {
         val divider = Paint().apply { color = COLOR_BORDER; strokeWidth = 2f }
         canvas.drawLine(PADDING, topY + 12f, WIDTH - PADDING, topY + 12f, divider)
         val leftMsg = if (language == AppLanguage.BN) {
-            "হিসাবখাতা — নিরাপদ ডিজিটাল আর্থিক বিবরণী (PNG)"
+            "Khata 2X — নিরাপদ ডিজিটাল আর্থিক বিবরণী (PNG)"
         } else {
-            "HisabKhata — Verified Financial Statement (PNG)"
+            "Khata 2X — Verified Financial Statement (PNG)"
         }
         val rightMsg = "${formatDateTime(generatedAtMillis, language)}"
         drawSingleLine(canvas, leftMsg, PADDING, topY + 38f, 620f, textPaint(20f, COLOR_BRAND_PRIMARY, bold = true))

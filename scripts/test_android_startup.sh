@@ -57,21 +57,41 @@ if [[ -n "${2:-}" ]]; then
     exit 0
 fi
 
-# Observe the blue/navy animation on the clean test device without saving screen images.
+# Observe the animated cyan and green book on navy on the clean test device without saving screen images.
 sample_loader() {
     python3 - <<'PYTHON'
-import gzip, re, struct, subprocess, time
+import os, re, struct, subprocess, time, zlib
 
-blue = re.compile(rb'[\x06-\x0a][\x55-\x59][\x9e-\xa2]\xff')
-navy = re.compile(rb'[\x15-\x19][\x25-\x29][\x38-\x3c]\xff')
-# Compress flat-color frames on the emulator. Transferring a full raw display over
-# adb can take longer than a complete cycle of the supplied animation.
+blue = re.compile(rb'[\x00-\x3c][\x68-\xcf][\x92-\xe0]\xff')
+green = re.compile(rb'[\x00-\x50][\x85-\xf5][\x36-\x76]\xff')
+navy = re.compile(rb'[\x07-\x1c][\x14-\x30][\x26-\x56]\xff')
+# Capture a burst on-device over one adb connection. Separate adb startup costs
+# can otherwise hide most of the short launch animation on a loaded runner.
+def frames():
+    cmd = "for n in " + " ".join(map(str, range(32))) + "; do screencap | gzip -1 || break; done"
+    with subprocess.Popen(["adb", "exec-out", cmd], stdout=subprocess.PIPE) as proc:
+        end = time.monotonic() + 3.0
+        decoder = zlib.decompressobj(31)
+        frame = bytearray()
+        try:
+            while time.monotonic() < end:
+                data = os.read(proc.stdout.fileno(), 65536)
+                if not data:
+                    break
+                while data:
+                    frame.extend(decoder.decompress(data))
+                    data = decoder.unused_data
+                    if decoder.eof:
+                        yield frame
+                        decoder = zlib.decompressobj(31)
+                        frame = bytearray()
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+
 first = None
 samples = 0
-end = time.monotonic() + 2.5
-while time.monotonic() < end:
-    data = subprocess.check_output(["adb", "exec-out", "screencap | gzip -1"])
-    frame = gzip.decompress(data)
+for frame in frames():
     if len(frame) < 16:
         continue
     w, h, fmt = struct.unpack_from("<III", frame)
@@ -79,15 +99,19 @@ while time.monotonic() < end:
         continue
     # Raw screencap has a version-specific header followed by RGBA pixels.
     center = frame[-w*h*4:][(h//3)*w*4:(2*h//3)*w*4]
-    positions = {pixel.start() for pixel in blue.finditer(center)}
-    if min(len(positions), len(navy.findall(center))) < w * h // 1700:
+    positions = {pixel.start() for pixel in navy.finditer(center)}
+    # The opening badge has transparent pages. Require a fully coloured frame
+    # as well as movement of the large centre tile, excluding the login logo.
+    if len(positions) < w * h // 190:
         continue
     samples += 1
-    print("Loader pixels", len(positions), "changed", len(first ^ positions) if first else 0)
+    ink = min(len(blue.findall(center)), len(green.findall(center)))
+    print("Loader pixels", len(positions), "page pixels", ink,
+          "changed", len(first ^ positions) if first else 0)
     if first is None:
         first = positions
-    elif len(first ^ positions) > len(first) // 10:
-        print("Loading animation verified on screen: both colors and changing frames.")
+    elif ink > w * h // 2100 and len(first ^ positions) > len(first) // 10:
+        print("Loading animation verified on screen: cyan and green pages, moving navy tile.")
         break
 else:
     print("Loading frame samples captured:", samples)
@@ -129,6 +153,8 @@ sleep 1
 check_start
 # Retry a short capture on a smaller surface with the original motion threshold.
 if ! grep -q "Loading animation verified" "$work/loader-checks"; then
+    # Repeat on a compact display with the APK precompiled on this test emulator.
+    adb shell cmd package compile -f -m speed "$package" || echo "ART precompilation unavailable"
     adb shell wm size 432x768
     adb shell wm density 180
     sleep 1
@@ -154,8 +180,8 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     # Also exercise the last shipped APK. Check both known fingerprints before installing.
     current="$work/current.apk"
     curl --fail --silent --show-error --location --retry 3 --max-time 90 \
-        'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.2.4-build/app-debug.apk' -o "$current"
-    echo '40c0a20f9bde3476239e3b3bffac554649449472362f74a0435221f66995d930'"  $current" | sha256sum -c -
+        'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.2.5-build/app-debug.apk' -o "$current"
+    echo 'fe126f8197cba7660543bf8cc58ef9010cef0d0d4cbee75d751d91f276c0a635'"  $current" | sha256sum -c -
     tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1 | xargs dirname)
     # SDK versions vary in how they label the signer. Require a nonempty
     # SHA-256 fingerprint and compare the complete signer sets before installing.
@@ -179,11 +205,11 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     echo "APK signer SHA-256 matches the published 1.1.2 APK"
     adb shell dumpsys package "$package" > "$work/installed.txt"
     version=$(awk -F= '/^[[:space:]]*versionName=/{print $2; exit}' "$work/installed.txt" | tr -d '\r')
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 && "$version" != 1.2.4 ]] || {
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 && "$version" != 1.2.5 ]] || {
         echo "::error::Could not identify a newer installed version"
         exit 1
     }
-    echo "Testing 1.1.2 through 1.2.4 to $version"
+    echo "Testing 1.1.2 through 1.2.5 to $version"
     sha256sum "$apk"
 
     # Reset only the disposable clean-install test, then preserve app files across the upgrade.
@@ -192,10 +218,10 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     adb install "$old"
     adb shell "run-as $package sh -c 'mkdir -p files && echo keep > files/upgrade-check'"
     adb install -r "$current"
-    adb shell dumpsys package "$package" | grep -F "versionName=1.2.4"
+    adb shell dumpsys package "$package" | grep -F "versionName=1.2.5"
     adb shell "run-as $package cat files/upgrade-check" | grep -F keep
     if [[ $api == 34 ]]; then
-        # Resume a completed download inside the real 1.2.4 updater, using the unmodified new APK.
+        # Resume a completed download inside the real 1.2.5 updater, using the unmodified new APK.
         adb shell cmd appops set "$package" REQUEST_INSTALL_PACKAGES allow
         adb shell -T "run-as $package sh -c 'mkdir -p cache shared_prefs && cat > cache/hisabkhata-update.apk'" < "$apk"
         adb shell -T "run-as $package sh -c 'cat > shared_prefs/app_updates.xml'" <<XML
@@ -223,7 +249,7 @@ XML
         exit 1
     fi
     check_start
-    echo "Verified 1.1.2 -> 1.2.4 -> $version upgrade, retained app file and relaunched on API $api"
+    echo "Verified 1.1.2 -> 1.2.5 -> $version upgrade, retained app file and relaunched on API $api"
 fi
 
 echo "Testing a staged update after process restart"
