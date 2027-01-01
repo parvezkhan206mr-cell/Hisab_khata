@@ -49,7 +49,7 @@ object StatementExporter {
                     )
                 }
             }
-            sb.append("\n— হিসাবখাতা অ্যাপ থেকে পাঠানো")
+            sb.append("\n— Khata 2X অ্যাপ থেকে পাঠানো")
         } else {
             sb.append("${strings.bookName(contact.scope)} — ${contact.contactName}\n")
             sb.append("━━━━━━━━━━━━━━━━━━\n")
@@ -71,7 +71,7 @@ object StatementExporter {
                     )
                 }
             }
-            sb.append("\n— Sent via HisabKhata")
+            sb.append("\n— Sent via Khata 2X")
         }
         return sb.toString()
     }

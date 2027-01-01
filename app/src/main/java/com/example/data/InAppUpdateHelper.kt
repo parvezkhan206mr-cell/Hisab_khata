@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.IntentCompat
 import com.example.BuildConfig
+import com.example.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,7 +108,7 @@ class InAppUpdateController private constructor(private val app: Context) {
         ui.value = InAppUpdateUiState(isDownloading = true)
         apk.delete()
         val request = DownloadManager.Request(Uri.parse(update.url))
-            .setTitle("HisabKhata")
+            .setTitle(app.getString(R.string.app_name))
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         val id = downloads.enqueue(request)

@@ -78,9 +78,9 @@ fun ReferralSheet(
     var inputError by remember { mutableStateOf<String?>(null) }
 
     val inviteMessage = if (language == AppLanguage.BN) {
-        "হিসাবখাতা (HisabKhata) ব্যবহার করে আমি প্রতিদিনের আয়-ব্যয় ও বাকি হিসাব সহজেই রাখছি। আমার রেফারেল কোড ব্যবহার করুন: $referralCode"
+        "Khata 2X ব্যবহার করে আমি প্রতিদিনের আয়-ব্যয় ও বাকি হিসাব সহজেই রাখছি। আমার রেফারেল কোড ব্যবহার করুন: $referralCode"
     } else {
-        "I track my daily income, expenses, and personal dues cleanly with HisabKhata. Use my referral code: $referralCode"
+        "I track my daily income, expenses, and personal dues cleanly with Khata 2X. Use my referral code: $referralCode"
     }
 
     ModalBottomSheet(
