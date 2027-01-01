@@ -59,7 +59,7 @@ class BusinessPanelTest {
             assertTrue(it(layouts))
         }
         val layout = layouts.single()
-        assertFalse("size=${layout.size}, lines=${layout.lineCount}, width=${layout.getLineWidth(0)}, " +
+        assertFalse("size=${layout.size}, lines=${layout.lineCount}, width=${layout.getLineRight(0) - layout.getLineLeft(0)}, " +
             "font=${layout.layoutInput.style.fontSize}, constraints=${layout.layoutInput.constraints}",
             layout.hasVisualOverflow)
         assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
