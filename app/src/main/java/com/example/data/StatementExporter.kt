@@ -29,7 +29,7 @@ object StatementExporter {
 
         val sb = StringBuilder()
         if (language == AppLanguage.BN) {
-            sb.append("হিসাবখাতা স্টেটমেন্ট — ${contact.contactName}\n")
+            sb.append("${strings.bookName(contact.scope)} — ${contact.contactName}\n")
             sb.append("━━━━━━━━━━━━━━━━━━\n")
             sb.append("মোট দেওয়া (পাওনা): $givenText\n")
             sb.append("মোট নেওয়া (দেনা): $takenText\n")
@@ -51,7 +51,7 @@ object StatementExporter {
             }
             sb.append("\n— হিসাবখাতা অ্যাপ থেকে পাঠানো")
         } else {
-            sb.append("HisabKhata Statement — ${contact.contactName}\n")
+            sb.append("${strings.bookName(contact.scope)} — ${contact.contactName}\n")
             sb.append("━━━━━━━━━━━━━━━━━━\n")
             sb.append("Total Given: $givenText\n")
             sb.append("Total Taken: $takenText\n")

@@ -72,6 +72,7 @@ import com.example.model.PaymentMethod
 import com.example.model.TransactionCategory
 import com.example.model.TransactionDoc
 import com.example.model.TransactionType
+import com.example.model.settlementEntryId
 import com.example.ui.theme.LocalLedgerColors
 import com.example.ui.theme.categoryColor
 
@@ -178,6 +179,9 @@ fun TransactionRowCard(
     val payment = transaction.parsedPaymentMethod()
     val catTint = categoryColor(category)
     val isIncome = type == TransactionType.INCOME
+    val categoryText = if (transaction.settlementEntryId() != null) {
+        if (isIncome) strings.cashIn else strings.cashOut
+    } else strings.categoryLabel(category)
     val amountColor = if (isIncome) extended.income else extended.expense
 
     Surface(
@@ -205,7 +209,7 @@ fun TransactionRowCard(
             ) {
                 Icon(
                     imageVector = categoryIcon(category),
-                    contentDescription = strings.categoryLabel(category),
+                    contentDescription = categoryText,
                     tint = catTint,
                     modifier = Modifier.size(22.dp)
                 )
@@ -229,7 +233,7 @@ fun TransactionRowCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = strings.categoryLabel(category),
+                        text = categoryText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

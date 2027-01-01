@@ -15,7 +15,11 @@ export ANDROID_AVD_HOME="$ANDROID_EMULATOR_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 avd="$ANDROID_AVD_HOME/hisab-start.avd"
 
-sdkmanager --install "platform-tools" "emulator" "$image" > "$work/sdk.log" || { tail -n 20 "$work/sdk.log"; exit 1; }
+for attempt in 1 2 3; do
+    if sdkmanager --install "platform-tools" "emulator" "$image" > "$work/sdk.log"; then break; fi
+    if [[ "$attempt" == 3 ]]; then tail -n 20 "$work/sdk.log"; exit 1; fi
+    sleep 5
+done
 avdmanager create avd --force --name hisab-start --package "$image" --device pixel_2 --path "$avd" <<<no
 test -s "$avd/config.ini"
 # An explicit pointer also supports tools that write their index outside ANDROID_AVD_HOME.
@@ -37,17 +41,71 @@ adb shell wm dismiss-keyguard || true
 adb install -r "$apk"
 adb shell pm path "$package"
 
+# A separate instrumentation APK and explicit target are required for settlement QA.
+if [[ -n "${2:-}" ]]; then
+    [[ "${3:-}" == emulator || "${3:-}" == disposable ]] || exit 1
+    adb install -r -t "$2"
+    adb logcat -c
+    adb shell am instrument -w -r -e class com.example.LiveSettlementTest -e settlementTarget "$3" \
+        "$package.test/androidx.test.runner.AndroidJUnitRunner" > "$work/result" 2>&1 || true
+    adb logcat -d -v raw -s SettlementQA:I FirestoreError:W > "$work/checkpoints"
+    grep -E '^(PASS |FAIL |WAIT |Firestore operation=)' "$work/checkpoints" || true
+    grep -q '^PASS server cleanup verified' "$work/checkpoints"
+    grep -q '^PASS test identity deleted' "$work/checkpoints"
+    grep -q 'OK (1 test)' "$work/result"
+    echo "Firebase settlement test passed ($3)"
+    exit 0
+fi
+
+# Observe the blue/navy animation on the clean test device without saving screen images.
+sample_loader() {
+    python3 - <<'PYTHON'
+import gzip, re, struct, subprocess, time
+
+blue = re.compile(rb'[\x06-\x0a][\x55-\x59][\x9e-\xa2]\xff')
+navy = re.compile(rb'[\x15-\x19][\x25-\x29][\x38-\x3c]\xff')
+# Compress flat-color frames on the emulator. Transferring a full raw display over
+# adb can take longer than a complete cycle of the supplied animation.
+first = None
+samples = 0
+end = time.monotonic() + 2.5
+while time.monotonic() < end:
+    data = subprocess.check_output(["adb", "exec-out", "screencap | gzip -1"])
+    frame = gzip.decompress(data)
+    if len(frame) < 16:
+        continue
+    w, h, fmt = struct.unpack_from("<III", frame)
+    if fmt not in (1, 2) or len(frame) < w * h * 4:
+        continue
+    # Raw screencap has a version-specific header followed by RGBA pixels.
+    center = frame[-w*h*4:][(h//3)*w*4:(2*h//3)*w*4]
+    positions = {pixel.start() for pixel in blue.finditer(center)}
+    if min(len(positions), len(navy.findall(center))) < w * h // 1700:
+        continue
+    samples += 1
+    print("Loader pixels", len(positions), "changed", len(first ^ positions) if first else 0)
+    if first is None:
+        first = positions
+    elif len(first ^ positions) > len(first) // 10:
+        print("Loading animation verified on screen: both colors and changing frames.")
+        break
+else:
+    print("Loading frame samples captured:", samples)
+PYTHON
+}
+
 # Check for rendered Compose content, not just a successful activity start.
 check_start() {
     adb shell am force-stop "$package"
     adb logcat -b crash -c
     adb shell am start -W -n "$package/com.example.MainActivity"
+    sample_loader | tee -a "$work/loader-checks"
     for attempt in {1..12}; do
         sleep 2
         if ! adb shell pidof "$package" > /dev/null; then break; fi
         if adb shell uiautomator dump /sdcard/start.xml >/dev/null 2>&1 &&
             adb exec-out cat /sdcard/start.xml > "$work/start.xml" &&
-            grep -q 'Simple, clear personal accounting' "$work/start.xml" &&
+            grep -q 'Personal and business accounts' "$work/start.xml" &&
             grep -q "package=\"$package\"" "$work/start.xml"; then
             sleep 3
             if adb shell pidof "$package" > /dev/null && ! adb logcat -b crash -d | grep -F "Process: $package,"; then
@@ -59,11 +117,105 @@ check_start() {
     echo "::error::App failed to display the login screen or closed during startup."
     adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
     adb logcat -b crash -d | tail -n 100
+    adb logcat -b events -d -s am_kill am_crash am_proc_died am_anr | grep -F "$package" | tail -n 20 || true
     return 1
 }
 echo "Testing first launch"
 check_start
-echo "Testing cold restart"
+echo "Testing cold restart at compact resolution"
+adb shell wm size 540x960
+adb shell wm density 210
+sleep 1
 check_start
+# Retry a short capture on a smaller surface with the original motion threshold.
+if ! grep -q "Loading animation verified" "$work/loader-checks"; then
+    adb shell wm size 432x768
+    adb shell wm density 180
+    sleep 1
+    for retry in 1 2 3; do
+        echo "Retrying animation capture ($retry)"
+        check_start
+        if grep -q "Loading animation verified" "$work/loader-checks"; then break; fi
+    done
+fi
+adb shell wm size reset
+adb shell wm density reset
+grep -q "Loading animation verified" "$work/loader-checks" || {
+    echo "::error::Could not verify two distinct animation frames during startup."
+    exit 1
+}
+# Check an upgrade from the first published PackageInstaller build on this disposable AVD.
+# The APK is public. Pin the bytes before installing it, and compare the actual signers.
+if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
+    old="$work/previous.apk"
+    curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+        'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.1.2-build/app-debug.apk' -o "$old"
+    echo 'adfbc1b086be3496f3758ea3c0499213bbb81dd27c42fa611ad4c0bdc11131ed'"  $old" | sha256sum -c -
+    tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1 | xargs dirname)
+    # SDK versions vary in how they label the signer. Require a nonempty
+    # SHA-256 fingerprint and compare the complete signer sets before installing.
+    for source in "$old" "$apk"; do
+        echo "Verifying $source"
+        "$tools/apksigner" verify --verbose --print-certs "$source" > "$source.certs"
+        if ! awk 'tolower($0) ~ /^(v[0-9.]+ )?signer[: ]+.*certificate sha-256 digest:/ {
+            gsub(/:/, "", $NF)
+            if (length($NF) != 64 || $NF !~ /^[[:xdigit:]]+$/) exit 1
+            print tolower($NF)
+            n++
+        } END { if (!n) exit 1 }' "$source.certs" | sort -u > "$source.signer"; then
+            echo "::error::Could not validate APK signer SHA-256"
+            grep -i 'certificate SHA-256' "$source.certs" || true
+            exit 1
+        fi
+        test -s "$source.signer"
+    done
+    cmp "$old.signer" "$apk.signer"
+    echo "APK signer SHA-256 matches the published 1.1.2 APK"
+    adb shell dumpsys package "$package" > "$work/installed.txt"
+    version=$(awk -F= '/^[[:space:]]*versionName=/{print $2; exit}' "$work/installed.txt" | tr -d '\r')
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 ]] || {
+        echo "::error::Could not identify a newer installed version"
+        exit 1
+    }
+    echo "Testing published 1.1.2 to $version"
+    sha256sum "$apk"
+
+    # Reset only the disposable clean-install test, then preserve app files across the upgrade.
+    [[ $ANDROID_SERIAL == emulator-* ]]
+    adb uninstall "$package"
+    adb install "$old"
+    adb shell "run-as $package sh -c 'mkdir -p files && echo keep > files/upgrade-check'"
+    if [[ $api == 34 ]]; then
+        # Resume a completed download inside the real 1.1.2 updater, using the unmodified new APK.
+        adb shell cmd appops set "$package" REQUEST_INSTALL_PACKAGES allow
+        adb shell -T "run-as $package sh -c 'mkdir -p cache shared_prefs && cat > cache/hisabkhata-update.apk'" < "$apk"
+        adb shell -T "run-as $package sh -c 'cat > shared_prefs/app_updates.xml'" <<XML
+<map><string name="approved_version">$version</string></map>
+XML
+        adb shell am start -W -n "$package/com.example.MainActivity"
+        for attempt in {1..60}; do
+            if adb shell dumpsys package "$package" | grep -F "versionName=$version"; then break; fi
+            sleep 1
+        done
+    else
+        # The separate installer test below checks the system confirmation on Android 11.
+        adb install -r "$apk"
+    fi
+    adb shell dumpsys package "$package" | grep -F "versionName=$version"
+    # The package table changes before PackageInstaller finishes stopping the
+    # replaced process. Let Android finish the replacement before launching again.
+    if [[ $api == 34 ]]; then
+        sleep 10
+        timeout 45 adb shell am wait-for-broadcast-idle
+    fi
+    adb shell "run-as $package cat files/upgrade-check" | grep -F keep
+    if adb logcat -b crash -d | grep -F "Process: $package,"; then
+        echo "::error::Crash during upgrade"
+        exit 1
+    fi
+    check_start
+    echo "Verified 1.1.2 -> $version upgrade, retained app file and relaunched on API $api"
+fi
+
 echo "Testing a staged update after process restart"
 bash scripts/test_android_update.sh "$apk"

@@ -116,10 +116,28 @@ private val AppShapes = Shapes(
 @Composable
 fun HisabKhataTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    business: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
+    val base = if (darkTheme) DarkColorScheme else LightColorScheme
+    val accents = if (darkTheme) DarkExtendedColors else LightExtendedColors
+    val colorScheme = when {
+        !business -> base
+        darkTheme -> base.copy(
+            primary = Color(0xFF9DCBFF), onPrimary = Color(0xFF002C52),
+            primaryContainer = Color(0xFF163F69), onPrimaryContainer = Color(0xFFD8EAFF),
+            secondaryContainer = Color(0xFF163F69), onSecondaryContainer = Color(0xFFD8EAFF)
+        )
+        else -> base.copy(
+            primary = Color(0xFF174E90), onPrimary = Color.White,
+            primaryContainer = Color(0xFFDBEBFF), onPrimaryContainer = Color(0xFF0D3568),
+            secondaryContainer = Color(0xFFE1EEFF), onSecondaryContainer = Color(0xFF0D3568)
+        )
+    }
+    val extendedColors = if (!business) accents else accents.copy(
+        heroGradientStart = Color(0xFF102C54),
+        heroGradientEnd = Color(0xFF175C9C)
+    )
 
     CompositionLocalProvider(LocalLedgerColors provides extendedColors) {
         MaterialTheme(

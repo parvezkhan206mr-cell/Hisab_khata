@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -58,9 +57,12 @@ import com.example.R
 import com.example.data.onGoogleSignInClicked
 import com.example.i18n.stringsFor
 import com.example.model.AppLanguage
+import com.example.ui.components.AppLoading
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.theme.LocalLedgerColors
 import com.google.firebase.auth.FirebaseAuth
+
+private enum class AuthAction { EMAIL, RESET, GOOGLE }
 
 @Composable
 fun AuthScreen(
@@ -72,7 +74,8 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var language by remember { mutableStateOf(AppLanguage.EN) }
-    var isLoading by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<AuthAction?>(null) }
+    val isLoading = pending != null
     var errorMessage by remember { mutableStateOf(initialMessage) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -238,14 +241,14 @@ fun AuthScreen(
                         if (cleanEmail.isBlank() || password.length < 6) {
                             errorMessage = "Enter a valid email and a password with at least 6 characters."
                         } else {
-                            isLoading = true
+                            pending = AuthAction.EMAIL
                             val task = if (isEmailSignUp) {
                                 FirebaseAuth.getInstance().createUserWithEmailAndPassword(cleanEmail, password)
                             } else {
                                 FirebaseAuth.getInstance().signInWithEmailAndPassword(cleanEmail, password)
                             }
                             task.addOnCompleteListener { result ->
-                                isLoading = false
+                                pending = null
                                 if (result.isSuccessful) {
                                     password = ""
                                     onAuthSuccess()
@@ -258,7 +261,8 @@ fun AuthScreen(
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth().height(50.dp).testTag("email_auth_submit")
                 ) {
-                    Text(if (isEmailSignUp) "Create account with email" else "Sign in with email")
+                    if (pending == AuthAction.EMAIL) AppLoading(28.dp)
+                    else Text(if (isEmailSignUp) "Create account with email" else "Sign in with email")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -278,10 +282,10 @@ fun AuthScreen(
                                 if (email.isBlank()) {
                                     errorMessage = "Enter your email address first."
                                 } else {
-                                    isLoading = true
+                                    pending = AuthAction.RESET
                                     FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim())
                                         .addOnCompleteListener { result ->
-                                            isLoading = false
+                                            pending = null
                                             errorMessage = if (result.isSuccessful || result.exception is com.google.firebase.auth.FirebaseAuthInvalidUserException) {
                                                 "If an account exists for this address, a reset email will be sent."
                                             } else {
@@ -292,7 +296,7 @@ fun AuthScreen(
                             },
                             enabled = !isLoading
                         ) {
-                            Text("Forgot password?")
+                            if (pending == AuthAction.RESET) AppLoading(22.dp) else Text("Forgot password?")
                         }
                     }
                 }
@@ -306,22 +310,22 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         errorMessage = null
-                        isLoading = true
+                        pending = AuthAction.GOOGLE
                         onGoogleSignInClicked(
                             context = context,
                             credentialManager = credentialManager,
                             onAuthSuccess = {
-                                isLoading = false
+                                pending = null
                                 password = ""
                                 onAuthSuccess()
                             },
                             onAuthError = { msg ->
-                                isLoading = false
+                                pending = null
                                 errorMessage = msg
                             },
                             scope = scope,
                             onAuthCancelled = {
-                                isLoading = false
+                                pending = null
                             }
                         )
                     },
@@ -335,12 +339,8 @@ fun AuthScreen(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
-                        )
+                    if (pending == AuthAction.GOOGLE) {
+                        AppLoading(28.dp)
                     } else {
                         Text(
                             text = strings.signInWithGoogle,
