@@ -15,7 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -37,7 +39,6 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.awaitOrNull
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.R
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 // Play the full 90-frame timeline in 800 ms, retaining the existing 900 ms limit.
@@ -99,13 +100,20 @@ private fun BookMotion(
     }
     val result = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.loading))
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val intro = remember { mutableFloatStateOf(0f) }
     if (onIntroFinished != null) {
         LaunchedEffect(result) {
-            withFrameNanos { }
+            val first = withFrameNanos { it }
             withTimeoutOrNull(900L) {
                 val clip = result.awaitOrNull() ?: return@withTimeoutOrNull
+                // Keep the intro and its deadline on the same timeline, even if
+                // a slow device misses frames while preparing the first draw.
+                val duration = (clip.duration / INTRO_SPEED * 1_000_000f).coerceAtLeast(1f)
+                do {
+                    val elapsed = withFrameNanos { it } - first
+                    intro.floatValue = (elapsed / duration).coerceIn(0f, 1f)
+                } while (intro.floatValue < 1f)
                 withFrameNanos { }
-                delay((clip.duration / INTRO_SPEED).toLong())
             }
             onIntroFinished()
         }
@@ -118,12 +126,16 @@ private fun BookMotion(
             result.isFailure -> ResourceImage(
                 R.drawable.ic_hisabkhata_logo, null, Modifier.fillMaxSize(), ContentScale.Fit
             )
+            onIntroFinished != null -> LottieAnimation(
+                composition = result.value,
+                progress = { intro.floatValue },
+                modifier = Modifier.fillMaxSize().scale(1.4f)
+            )
             else -> LottieAnimation(
                 composition = result.value,
                 // The artwork occupies 63% of the supplied canvas at rest.
                 modifier = Modifier.fillMaxSize().scale(1.4f),
                 isPlaying = lifecycle.isAtLeast(Lifecycle.State.STARTED),
-                speed = if (onIntroFinished != null) INTRO_SPEED else 1f,
                 iterations = if (repeat) LottieConstants.IterateForever else 1
             )
         }

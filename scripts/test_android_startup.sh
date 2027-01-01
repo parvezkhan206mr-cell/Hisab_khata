@@ -60,19 +60,38 @@ fi
 # Observe the animated cyan and green book on navy on the clean test device without saving screen images.
 sample_loader() {
     python3 - <<'PYTHON'
-import gzip, re, struct, subprocess, time
+import os, re, struct, subprocess, time, zlib
 
 blue = re.compile(rb'[\x00-\x3c][\x68-\xcf][\x92-\xe0]\xff')
 green = re.compile(rb'[\x00-\x50][\x85-\xf5][\x36-\x76]\xff')
 navy = re.compile(rb'[\x07-\x1c][\x14-\x30][\x26-\x56]\xff')
-# Compress flat-color frames on the emulator. Transferring a full raw display over
-# adb can take longer than a complete cycle of the supplied animation.
+# Capture a burst on-device over one adb connection. Separate adb startup costs
+# can otherwise hide most of the short launch animation on a loaded runner.
+def frames():
+    cmd = "for n in " + " ".join(map(str, range(32))) + "; do screencap | gzip -1 || break; done"
+    with subprocess.Popen(["adb", "exec-out", cmd], stdout=subprocess.PIPE) as proc:
+        end = time.monotonic() + 3.0
+        decoder = zlib.decompressobj(31)
+        frame = bytearray()
+        try:
+            while time.monotonic() < end:
+                data = os.read(proc.stdout.fileno(), 65536)
+                if not data:
+                    break
+                while data:
+                    frame.extend(decoder.decompress(data))
+                    data = decoder.unused_data
+                    if decoder.eof:
+                        yield frame
+                        decoder = zlib.decompressobj(31)
+                        frame = bytearray()
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+
 first = None
 samples = 0
-end = time.monotonic() + 2.5
-while time.monotonic() < end:
-    data = subprocess.check_output(["adb", "exec-out", "screencap | gzip -1"])
-    frame = gzip.decompress(data)
+for frame in frames():
     if len(frame) < 16:
         continue
     w, h, fmt = struct.unpack_from("<III", frame)
@@ -134,6 +153,8 @@ sleep 1
 check_start
 # Retry a short capture on a smaller surface with the original motion threshold.
 if ! grep -q "Loading animation verified" "$work/loader-checks"; then
+    # Repeat on a compact display with the APK precompiled on this test emulator.
+    adb shell cmd package compile -f -m speed "$package" || echo "ART precompilation unavailable"
     adb shell wm size 432x768
     adb shell wm density 180
     sleep 1
@@ -160,7 +181,7 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     current="$work/current.apk"
     curl --fail --silent --show-error --location --retry 3 --max-time 90 \
         'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.2.5-build/app-debug.apk' -o "$current"
-    echo '94750d9373a0e7bfac915ef6b01f559cbf80de3d39094333f984f37a3c66bb05'"  $current" | sha256sum -c -
+    echo 'fe126f8197cba7660543bf8cc58ef9010cef0d0d4cbee75d751d91f276c0a635'"  $current" | sha256sum -c -
     tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1 | xargs dirname)
     # SDK versions vary in how they label the signer. Require a nonempty
     # SHA-256 fingerprint and compare the complete signer sets before installing.

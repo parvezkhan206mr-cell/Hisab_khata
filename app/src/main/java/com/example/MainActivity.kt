@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import com.example.ui.components.rememberStatementSave
 import android.os.Build
 import android.os.Bundle
+import com.airbnb.lottie.LottieCompositionFactory
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -181,6 +182,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        val showIntro = Firebase.auth.currentUser == null
+        if (showIntro && savedInstanceState == null) {
+            // Parse off the UI thread while the first Compose screen is being created.
+            LottieCompositionFactory.fromRawRes(applicationContext, R.raw.loading)
+        }
         val updates = InAppUpdateController.get(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -202,7 +208,6 @@ class MainActivity : ComponentActivity() {
             }
             HisabKhataTheme(darkTheme = darkTheme, business = prefsState.accountScope == AccountScope.BUSINESS) {
                 // Signed-in users go straight to the PIN gate or the real data loader.
-                val showIntro = remember { Firebase.auth.currentUser == null }
                 LaunchContent(showIntro) { opening ->
                     if (!opening) {
                         AppNavigation(premiumPrefs = premiumPrefs)
