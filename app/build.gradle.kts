@@ -6,6 +6,12 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+  testLogging {
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+  }
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }

@@ -1326,7 +1326,13 @@ private fun MainLedgerApp(
                                     AppTab.TRANSACTIONS -> TransactionsScreen(
                                         model = state.data,
                                         strings = strings,
-                                        onSearchChange = viewModel::updateSearchQuery,
+                                        searchQuery = viewModel.filterInputs.collectAsStateWithLifecycle().value
+                                            .takeIf { it.activeScope == state.data.activeScope }?.searchQuery
+                                            ?: state.data.filters.searchQuery,
+                                        onSearchChange = {
+                                            if (viewModel.filterInputs.value.activeScope == state.data.activeScope)
+                                                viewModel.updateSearchQuery(it)
+                                        },
                                         onTypeFilterChange = viewModel::updateTypeFilter,
                                         onCategoryFilterChange = viewModel::updateCategoryFilter,
                                         onPaymentFilterChange = viewModel::updatePaymentFilter,
@@ -1341,7 +1347,13 @@ private fun MainLedgerApp(
                                         businessName = prefsState.businessName,
                                         model = state.data,
                                         strings = strings,
-                                        onSearchChange = viewModel::updateLedgerSearch,
+                                        searchQuery = viewModel.filterInputs.collectAsStateWithLifecycle().value
+                                            .takeIf { it.activeScope == state.data.activeScope }?.ledgerSearchQuery
+                                            ?: state.data.filters.ledgerSearchQuery,
+                                        onSearchChange = {
+                                            if (viewModel.filterInputs.value.activeScope == state.data.activeScope)
+                                                viewModel.updateLedgerSearch(it)
+                                        },
                                         onFilterChange = viewModel::updateLedgerFilter,
                                         onAddLedgerForContact = { name, phone, direction ->
                                             editingLedgerEntry = null

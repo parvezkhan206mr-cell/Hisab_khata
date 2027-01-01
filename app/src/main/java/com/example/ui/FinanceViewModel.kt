@@ -159,6 +159,8 @@ class FinanceViewModel(
 
     private val books = BookFilters(initialScope)
     private val filterPrefs = books.active
+    // A keystroke must reach the text field before the dashboard totals finish rebuilding.
+    internal val filterInputs = filterPrefs.asStateFlow()
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()

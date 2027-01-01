@@ -73,14 +73,15 @@ fun TransactionsScreen(
     onCustomDateRangeSelected: (Long, Long) -> Unit,
     onClearFilters: () -> Unit,
     onEditTransaction: (TransactionDoc) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchQuery: String = model.filters.searchQuery
 ) {
     val extended = LocalLedgerColors.current
     val filters = model.filters
     var showDateRangeDialog by remember { mutableStateOf(false) }
     var showMoreFilters by remember { mutableStateOf(false) }
 
-    val hasActiveFilter = filters.searchQuery.isNotBlank() ||
+    val hasActiveFilter = searchQuery.isNotBlank() ||
         filters.typeFilter != null ||
         filters.categoryFilter != null ||
         filters.paymentFilter != null ||
@@ -146,7 +147,7 @@ fun TransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
-                        value = filters.searchQuery,
+                        value = searchQuery,
                         onValueChange = onSearchChange,
                         placeholder = {
                             Text(
@@ -158,7 +159,7 @@ fun TransactionsScreen(
                             Icon(Icons.Outlined.Search, contentDescription = strings.searchTransactionsPlaceholder)
                         },
                         trailingIcon = {
-                            if (filters.searchQuery.isNotEmpty()) {
+                            if (searchQuery.isNotEmpty()) {
                                 IconButton(modifier = Modifier.tapMotion(), onClick = { onSearchChange("") }) {
                                     Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
                                 }

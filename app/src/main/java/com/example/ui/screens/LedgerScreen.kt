@@ -100,7 +100,8 @@ fun LedgerScreen(
     onEditLedgerEntry: (LedgerEntryDoc) -> Unit,
     onSettleContactClick: (ContactLedgerSummary) -> Unit,
     onDeleteContact: (ContactLedgerSummary) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchQuery: String = model.filters.ledgerSearchQuery
 ) {
     val extended = LocalLedgerColors.current
     var selectedContactKey by remember { mutableStateOf<String?>(null) }
@@ -206,14 +207,14 @@ fun LedgerScreen(
                 }
 
                 OutlinedTextField(
-                    value = model.filters.ledgerSearchQuery,
+                    value = searchQuery,
                     onValueChange = onSearchChange,
                     placeholder = { Text(strings.searchContactsPlaceholder) },
                     leadingIcon = {
                         Icon(Icons.Outlined.Search, contentDescription = strings.searchContactsPlaceholder)
                     },
                     trailingIcon = {
-                        if (model.filters.ledgerSearchQuery.isNotEmpty()) {
+                        if (searchQuery.isNotEmpty()) {
                             IconButton(modifier = Modifier.tapMotion(), onClick = { onSearchChange("") }) {
                                 Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
                             }

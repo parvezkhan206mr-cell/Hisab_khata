@@ -41,12 +41,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h800dp")
 class BusinessPanelTest {
     @get:Rule val compose = createComposeRule()
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun narrowBanglaAmountRemainsVisible() {
         val amount = "৳৩,৫০০.০০"
         compose.setContent {
@@ -57,7 +59,9 @@ class BusinessPanelTest {
             assertTrue(it(layouts))
         }
         val layout = layouts.single()
-        assertFalse(layout.hasVisualOverflow)
+        assertFalse("size=${layout.size}, lines=${layout.lineCount}, width=${layout.getLineWidth(0)}, " +
+            "font=${layout.layoutInput.style.fontSize}, constraints=${layout.layoutInput.constraints}",
+            layout.hasVisualOverflow)
         assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
         assertEquals(amount.length, layout.getLineEnd(layout.lineCount - 1))
     }
