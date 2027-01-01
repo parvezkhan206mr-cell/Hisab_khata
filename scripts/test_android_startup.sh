@@ -132,5 +132,51 @@ grep -q "Loading animation verified" "$work/loader-checks" || {
     echo "::error::Could not verify two distinct animation frames across both launches."
     exit 1
 }
+# Check an upgrade from the first published PackageInstaller build on this disposable AVD.
+# The APK is public. Pin the bytes before installing it, and compare the actual signers.
+if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
+    old="$work/previous.apk"
+    curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+        'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.1.2-build/app-debug.apk' -o "$old"
+    echo 'adfbc1b086be3496f3758ea3c0499213bbb81dd27c42fa611ad4c0bdc11131ed'"  $old" | sha256sum -c -
+    tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1 | xargs dirname)
+    for source in "$old" "$apk"; do
+        "$tools/apksigner" verify --print-certs "$source" > "$source.certs"
+        grep '^Signer #1 certificate SHA-256 digest:' "$source.certs" > "$source.signer"
+    done
+    cmp "$old.signer" "$apk.signer"
+    "$tools/aapt" dump badging "$apk" > "$work/badging"
+    version=$(sed -n "1s/.*versionName='\([^']*\)'.*/\1/p" "$work/badging")
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+    echo "Verified the published 1.1.2 signer against $version"
+    sha256sum "$apk"
+
+    # Reset only the disposable clean-install test, then preserve app files across the upgrade.
+    [[ $ANDROID_SERIAL == emulator-* ]]
+    adb uninstall "$package"
+    adb install "$old"
+    adb shell "run-as $package sh -c 'mkdir -p files && echo keep > files/upgrade-check'"
+    if [[ $api == 34 ]]; then
+        # Resume a completed download inside the real 1.1.2 updater, using the unmodified new APK.
+        adb shell cmd appops set "$package" REQUEST_INSTALL_PACKAGES allow
+        adb shell -T "run-as $package sh -c 'mkdir -p cache shared_prefs && cat > cache/hisabkhata-update.apk'" < "$apk"
+        adb shell -T "run-as $package sh -c 'cat > shared_prefs/app_updates.xml'" <<XML
+<map><string name="approved_version">$version</string></map>
+XML
+        adb shell am start -W -n "$package/com.example.MainActivity"
+        for attempt in {1..60}; do
+            if adb shell dumpsys package "$package" | grep -F "versionName=$version"; then break; fi
+            sleep 1
+        done
+    else
+        # The separate installer test below checks the system confirmation on Android 11.
+        adb install -r "$apk"
+    fi
+    adb shell dumpsys package "$package" | grep -F "versionName=$version"
+    adb shell "run-as $package cat files/upgrade-check" | grep -F keep
+    check_start
+    echo "Verified 1.1.2 -> $version upgrade, retained app file and relaunched on API $api"
+fi
+
 echo "Testing a staged update after process restart"
 bash scripts/test_android_update.sh "$apk"
