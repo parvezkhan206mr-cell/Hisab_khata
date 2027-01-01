@@ -144,6 +144,7 @@ import com.example.ui.screens.PrivacyPolicySheet
 import com.example.ui.screens.ReferralSheet
 import com.example.ui.screens.SetPinDialog
 import com.example.ui.screens.SettingsSheet
+import com.example.ui.screens.updateStatusText
 import com.example.ui.screens.SettleContactDialog
 import com.example.ui.screens.StatementSheet
 import com.example.ui.screens.TransactionsScreen
@@ -526,25 +527,17 @@ private fun MainLedgerApp(
         viewModel.clearErrorBanner()
     }
 
-    LaunchedEffect(updateState.lastFeedback, updateState.feedbackToken, strings) {
-        val event = updateState.lastFeedback ?: return@LaunchedEffect
-        when (event) {
-            UpdateFeedbackEvent.UPDATE_AVAILABLE -> {
-                val res = snackbarHostState.showSnackbar(
-                    message = strings.updateAvailableMessage,
-                    actionLabel = strings.updateNow,
-                    duration = SnackbarDuration.Long
-                )
-                if (res == SnackbarResult.ActionPerformed) {
-                    updateController.startAvailableUpdate()
-                }
-            }
-            UpdateFeedbackEvent.UP_TO_DATE -> snackbarHostState.showSnackbar(strings.upToDateMessage)
-            UpdateFeedbackEvent.PERMISSION_NEEDED -> snackbarHostState.showSnackbar(strings.updatePermissionMessage)
-            UpdateFeedbackEvent.UPDATE_CANCELLED -> snackbarHostState.showSnackbar(strings.updateCancelledMessage)
-            UpdateFeedbackEvent.UPDATE_FAILED -> snackbarHostState.showSnackbar(strings.updateFailedMessage)
+    LaunchedEffect(updateState.feedbackToken, showSettingsSheet, strings) {
+        val token = updateState.feedbackToken ?: return@LaunchedEffect
+        // The modal sheet covers the scaffold. Its own card displays the same result.
+        if (!showSettingsSheet) {
+            val message = updateState.updateStatusText(strings) ?: return@LaunchedEffect
+            if (updateState.lastFeedback == UpdateFeedbackEvent.UPDATE_AVAILABLE) {
+                val result = snackbarHostState.showSnackbar(message, strings.updateNow, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) updateController.startAvailableUpdate()
+            } else snackbarHostState.showSnackbar(message)
         }
-        updateController.clearFeedback()
+        updateController.acknowledgeFeedback(token)
     }
 
     if (showDeleteReauth) {

@@ -11,6 +11,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.example.BuildConfig
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -29,11 +30,14 @@ internal fun newerVersion(candidate: String, installed: String): Boolean {
 
 internal data class UpdatePackage(val version: String, val url: String)
 
+private fun apkName(debug: Boolean) = if (debug) "app-debug.apk" else "app-release.apk"
+
 internal fun selectUpdate(release: JSONObject, installed: String, debug: Boolean): UpdatePackage? {
     val tag = release.getString("tag_name")
     val version = tag.removePrefix("v").removeSuffix("-build")
+    require(versionPattern.matches(version)) { "Invalid release version" }
     if (!newerVersion(version, installed) || release.optBoolean("draft") || release.optBoolean("prerelease")) return null
-    val file = if (debug) "app-debug.apk" else "app-release.apk"
+    val file = apkName(debug)
     val url = "https://github.com/$REPOSITORY/releases/download/$tag/$file"
     val assets = release.getJSONArray("assets")
     for (i in 0 until assets.length()) {
@@ -44,20 +48,47 @@ internal fun selectUpdate(release: JSONObject, installed: String, debug: Boolean
     error("No compatible APK in release")
 }
 
-internal fun latestUpdate(): UpdatePackage? {
-    val connection = (URL(LATEST).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 12000
-        readTimeout = 12000
-        setRequestProperty("Accept", "application/vnd.github+json")
-        setRequestProperty("User-Agent", "HisabKhata-Android")
+internal fun latestUpdate(
+    installed: String = BuildConfig.VERSION_NAME,
+    debug: Boolean = BuildConfig.DEBUG,
+    open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+): UpdatePackage? {
+    fun connect(url: String) = open(URL(url)).apply {
+        connectTimeout = 6000
+        readTimeout = 8000
+        instanceFollowRedirects = false
+        useCaches = false
+        setRequestProperty("Cache-Control", "no-cache")
+        setRequestProperty("User-Agent", "Khata2X-Android")
     }
-    return try {
-        if (connection.responseCode == HttpURLConnection.HTTP_NOT_FOUND) return null
-        val json = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-        selectUpdate(json, BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
-    } finally {
-        connection.disconnect()
+
+    val release = try {
+        val api = connect(LATEST)
+        try {
+            api.setRequestProperty("Accept", "application/vnd.github+json")
+            if (api.responseCode != HttpURLConnection.HTTP_OK) throw IOException("Release API HTTP " + api.responseCode)
+            api.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        } finally {
+            api.disconnect()
+        }
+    } catch (error: IOException) {
+        // The public API can rate-limit a shared mobile IP. Read only GitHub's
+        // redirect for this channel, without downloading an APK during a check.
+        val file = apkName(debug)
+        val web = connect("https://github.com/$REPOSITORY/releases/latest/download/$file")
+        try {
+            web.requestMethod = "HEAD"
+            if (web.responseCode !in setOf(301, 302, 303, 307, 308)) throw IOException("Release lookup failed", error)
+            val url = web.getHeaderField("Location") ?: throw IOException("Missing release URL", error)
+            val prefix = "https://github.com/$REPOSITORY/releases/download/v"
+            val version = url.removePrefix(prefix).removeSuffix("-build/$file")
+            require(versionPattern.matches(version) && url == "$prefix$version-build/$file") { "Invalid release URL" }
+            return if (newerVersion(version, installed)) UpdatePackage(version, url) else null
+        } finally {
+            web.disconnect()
+        }
     }
+    return selectUpdate(release, installed, debug)
 }
 
 @Suppress("DEPRECATION")

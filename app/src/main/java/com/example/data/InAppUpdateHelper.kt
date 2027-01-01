@@ -29,18 +29,20 @@ private const val SESSION = "session_id"
 private const val ASKED = "permission_requested"
 
 enum class UpdateFeedbackEvent {
-    UP_TO_DATE, UPDATE_AVAILABLE, PERMISSION_NEEDED, UPDATE_CANCELLED, UPDATE_FAILED
+    UP_TO_DATE, UPDATE_AVAILABLE, CHECK_FAILED, PERMISSION_NEEDED, UPDATE_CANCELLED, UPDATE_FAILED
 }
 
 data class InAppUpdateUiState(
     val isChecking: Boolean = false,
-    val updateAvailable: Boolean = false,
+    val availableVersion: String? = null,
     val isDownloading: Boolean = false,
     val isInstalling: Boolean = false,
     val isDownloadedReadyToInstall: Boolean = false,
     val lastFeedback: UpdateFeedbackEvent? = null,
-    val feedbackToken: Long = 0L
-)
+    val feedbackToken: Long? = null
+) {
+    val busy get() = isChecking || isDownloading || isInstalling
+}
 
 class UpdateDownloadReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -61,7 +63,10 @@ class UpdateResultReceiver : BroadcastReceiver() {
 
 // One process-wide queue serializes download broadcasts, activity resumes and installer results.
 // Only a tap on Update can create an approved version. No URL is accepted from an intent.
-class InAppUpdateController private constructor(private val app: Context) {
+class InAppUpdateController internal constructor(
+    private val app: Context,
+    private val findLatest: () -> UpdatePackage? = { latestUpdate() }
+) {
     companion object {
         private var instance: InAppUpdateController? = null
         @Synchronized fun get(context: Context): InAppUpdateController =
@@ -81,21 +86,28 @@ class InAppUpdateController private constructor(private val app: Context) {
     private val prompt = MutableStateFlow<Intent?>(null)
     val pendingPrompt = prompt.asStateFlow()
 
-    fun clearFeedback() = ui.update { it.copy(lastFeedback = null) }
+    // Dismissing a transient notice must not erase the result in Settings.
+    fun acknowledgeFeedback(token: Long) = ui.update {
+        if (it.feedbackToken == token) it.copy(feedbackToken = null) else it
+    }
 
     fun checkForUpdates(manualCheck: Boolean) {
-        if (ui.value.isChecking) return
-        scope.launch {
-            if (prefs.contains(VERSION)) return@launch
+        if (ui.value.busy || ui.value.isDownloadedReadyToInstall) return
+        enqueue {
+            if (prefs.contains(VERSION)) {
+                continueUpdate()
+                if (prefs.contains(VERSION)) return@enqueue
+            }
             ui.value = InAppUpdateUiState(isChecking = true)
+            available = null
             val feedback = try {
-                available = latestUpdate()
+                available = findLatest()
                 if (available == null) UpdateFeedbackEvent.UP_TO_DATE else UpdateFeedbackEvent.UPDATE_AVAILABLE
             } catch (error: Exception) {
                 Log.w(TAG, "Release check failed", error)
-                UpdateFeedbackEvent.UPDATE_FAILED
+                UpdateFeedbackEvent.CHECK_FAILED
             }
-            idle(if (manualCheck) feedback else null)
+            idle(feedback, announce = manualCheck || available != null)
         }
     }
 
@@ -218,8 +230,12 @@ class InAppUpdateController private constructor(private val app: Context) {
         ui.value = InAppUpdateUiState(isDownloadedReadyToInstall = true, lastFeedback = event, feedbackToken = System.nanoTime())
     }
 
-    private fun idle(event: UpdateFeedbackEvent?) {
-        ui.value = InAppUpdateUiState(updateAvailable = available != null, lastFeedback = event, feedbackToken = System.nanoTime())
+    private fun idle(event: UpdateFeedbackEvent?, announce: Boolean = true) {
+        ui.value = InAppUpdateUiState(
+            availableVersion = available?.version,
+            lastFeedback = event,
+            feedbackToken = if (announce && event != null) System.nanoTime() else null
+        )
     }
 
     private fun finish(event: UpdateFeedbackEvent?) {

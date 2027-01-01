@@ -292,6 +292,7 @@ sealed class AppStrings {
     abstract val updateNow: String
     abstract val upToDateMessage: String
     abstract val updateAvailableMessage: String
+    abstract val updateCheckFailed: String
     abstract val updateDownloadingMessage: String
     abstract val updateInstallingMessage: String
     abstract val updateReadyToInstallMessage: String
@@ -594,7 +595,8 @@ object EnStrings : AppStrings() {
     override val checkingForUpdates = "Checking..."
     override val updateNow = "Update Now"
     override val upToDateMessage = "You're using the latest version"
-    override val updateAvailableMessage = "Update now to download and install the new version."
+    override val updateAvailableMessage = "New version available"
+    override val updateCheckFailed = "Couldn’t check for updates. Check your connection and try again."
     override val updateInstallingMessage = "Installing… Confirm if Android asks."
     override val updateDownloadingMessage = "Downloading… Installation will start automatically."
     override val updateReadyToInstallMessage = "Update downloaded. Tap Install to continue."
@@ -888,7 +890,8 @@ object BnStrings : AppStrings() {
     override val checkingForUpdates = "যাচাই হচ্ছে..."
     override val updateNow = "এখনই আপডেট"
     override val upToDateMessage = "আপনি সর্বশেষ ভার্সন ব্যবহার করছেন"
-    override val updateAvailableMessage = "নতুন সংস্করণ ডাউনলোড ও ইনস্টল করতে এখনই আপডেট করুন।"
+    override val updateAvailableMessage = "নতুন সংস্করণ পাওয়া গেছে"
+    override val updateCheckFailed = "আপডেট যাচাই করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।"
     override val updateInstallingMessage = "ইনস্টল শুরু হচ্ছে… Android অনুমতি চাইলে নিশ্চিত করুন।"
     override val updateDownloadingMessage = "ডাউনলোড হচ্ছে… শেষ হলেই ইনস্টল শুরু হবে।"
     override val updateReadyToInstallMessage = "ডাউনলোড শেষ। এগোতে ইনস্টল চাপুন।"
