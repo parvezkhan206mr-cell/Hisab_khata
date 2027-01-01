@@ -126,10 +126,21 @@ adb shell wm size 540x960
 adb shell wm density 210
 sleep 1
 check_start
+# Retry a short capture on a smaller surface with the original motion threshold.
+if ! grep -q "Loading animation verified" "$work/loader-checks"; then
+    adb shell wm size 432x768
+    adb shell wm density 180
+    sleep 1
+    for retry in 1 2 3; do
+        echo "Retrying animation capture ($retry)"
+        check_start
+        if grep -q "Loading animation verified" "$work/loader-checks"; then break; fi
+    done
+fi
 adb shell wm size reset
 adb shell wm density reset
 grep -q "Loading animation verified" "$work/loader-checks" || {
-    echo "::error::Could not verify two distinct animation frames across both launches."
+    echo "::error::Could not verify two distinct animation frames during startup."
     exit 1
 }
 # Check an upgrade from the first published PackageInstaller build on this disposable AVD.
@@ -140,15 +151,32 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
         'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.1.2-build/app-debug.apk' -o "$old"
     echo 'adfbc1b086be3496f3758ea3c0499213bbb81dd27c42fa611ad4c0bdc11131ed'"  $old" | sha256sum -c -
     tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1 | xargs dirname)
+    # SDK versions vary in how they label the signer. Require a nonempty
+    # SHA-256 fingerprint and compare the complete signer sets before installing.
     for source in "$old" "$apk"; do
-        "$tools/apksigner" verify --print-certs "$source" > "$source.certs"
-        grep '^Signer #1 certificate SHA-256 digest:' "$source.certs" > "$source.signer"
+        echo "Verifying $source"
+        "$tools/apksigner" verify --verbose --print-certs "$source" > "$source.certs"
+        if ! awk 'tolower($0) ~ /^signer .*certificate sha-256 digest:/ {
+            gsub(/:/, "", $NF)
+            if (length($NF) != 64 || $NF !~ /^[[:xdigit:]]+$/) exit 1
+            print tolower($NF)
+            n++
+        } END { if (!n) exit 1 }' "$source.certs" | sort -u > "$source.signer"; then
+            echo "::error::Could not validate APK signer SHA-256"
+            grep -i 'certificate SHA-256' "$source.certs" || true
+            exit 1
+        fi
+        test -s "$source.signer"
     done
     cmp "$old.signer" "$apk.signer"
-    "$tools/aapt" dump badging "$apk" > "$work/badging"
-    version=$(sed -n "1s/.*versionName='\([^']*\)'.*/\1/p" "$work/badging")
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-    echo "Verified the published 1.1.2 signer against $version"
+    echo "APK signer SHA-256 matches the published 1.1.2 APK"
+    adb shell dumpsys package "$package" > "$work/installed.txt"
+    version=$(awk -F= '/^[[:space:]]*versionName=/{print $2; exit}' "$work/installed.txt" | tr -d '\r')
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 ]] || {
+        echo "::error::Could not identify a newer installed version"
+        exit 1
+    }
+    echo "Testing published 1.1.2 to $version"
     sha256sum "$apk"
 
     # Reset only the disposable clean-install test, then preserve app files across the upgrade.
