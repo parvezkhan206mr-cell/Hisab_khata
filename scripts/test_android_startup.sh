@@ -60,7 +60,7 @@ fi
 # Observe the animated cyan and green book on navy on the clean test device without saving screen images.
 sample_loader() {
     python3 - <<'PYTHON'
-import os, re, struct, subprocess, time, zlib
+import os, re, select, struct, subprocess, time, zlib
 
 blue = re.compile(rb'[\x00-\x3c][\x68-\xcf][\x92-\xe0]\xff')
 green = re.compile(rb'[\x00-\x50][\x85-\xf5][\x36-\x76]\xff')
@@ -68,13 +68,15 @@ navy = re.compile(rb'[\x07-\x1c][\x14-\x30][\x26-\x56]\xff')
 # Capture a burst on-device over one adb connection. Separate adb startup costs
 # can otherwise hide most of the short launch animation on a loaded runner.
 def frames():
-    cmd = "for n in " + " ".join(map(str, range(32))) + "; do screencap | gzip -1 || break; done"
+    cmd = "for n in " + " ".join(map(str, range(16))) + "; do screencap | gzip -1 || break; done"
     with subprocess.Popen(["adb", "exec-out", cmd], stdout=subprocess.PIPE) as proc:
         end = time.monotonic() + 3.0
         decoder = zlib.decompressobj(31)
         frame = bytearray()
         try:
             while time.monotonic() < end:
+                if not select.select([proc.stdout], [], [], max(0, end - time.monotonic()))[0]:
+                    break
                 data = os.read(proc.stdout.fileno(), 65536)
                 if not data:
                     break
@@ -148,7 +150,11 @@ check_start() {
     adb shell am force-stop "$package"
     adb logcat -b crash -c
     adb shell am start -W -n "$package/com.example.MainActivity"
-    sample_loader | tee -a "$work/loader-checks"
+    # Sample on compact displays only. At native resolution check the app's
+    # actual login UI and crash buffer without a burst of full-screen readbacks.
+    if [[ ${1:-} == capture ]]; then
+        sample_loader | tee -a "$work/loader-checks"
+    fi
     for attempt in {1..12}; do
         sleep 2
         if ! adb shell pidof "$package" > /dev/null; then break; fi
@@ -163,10 +169,15 @@ check_start() {
             fi
         fi
     done
+    if ! timeout 8 adb get-state 2>/dev/null | grep -qx device; then
+        echo "::error::Emulator disconnected during the startup check."
+        tail -n 30 "$work/emulator.log"
+        return 1
+    fi
     echo "::error::App failed to display the login screen or closed during startup."
     adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
-    adb logcat -b crash -d | tail -n 100
-    adb logcat -b events -d -s am_kill am_crash am_proc_died am_anr | grep -F "$package" | tail -n 20 || true
+    timeout 10 adb logcat -b crash -d | tail -n 100 || true
+    timeout 10 adb logcat -b events -d -s am_kill am_crash am_proc_died am_anr | grep -F "$package" | tail -n 20 || true
     return 1
 }
 echo "Testing first launch"
@@ -175,7 +186,7 @@ echo "Testing cold restart at compact resolution"
 adb shell wm size 540x960
 adb shell wm density 210
 sleep 1
-check_start
+check_start capture
 # Retry a short capture on a smaller surface with the original motion threshold.
 if ! grep -q "Loading animation verified" "$work/loader-checks"; then
     # Repeat on a compact display with the APK precompiled on this test emulator.
@@ -185,7 +196,7 @@ if ! grep -q "Loading animation verified" "$work/loader-checks"; then
     sleep 1
     for retry in 1 2 3; do
         echo "Retrying animation capture ($retry)"
-        check_start
+        check_start capture
         if grep -q "Loading animation verified" "$work/loader-checks"; then break; fi
     done
 fi
