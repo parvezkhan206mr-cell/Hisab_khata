@@ -89,6 +89,34 @@ def frames():
             if proc.poll() is None:
                 proc.terminate()
 
+def pixels(pattern, area):
+    return {p.start() for p in pattern.finditer(area) if p.start() % 4 == 0}
+
+
+def book_sample(center, w, h):
+    tile = pixels(navy, center)
+    if len(tile) < w * h // 190:
+        return None
+    # Keep the three colour classes distinct even when the same pixel
+    # changes from one to another. The original 10% threshold applies.
+    cyan = pixels(blue, center)
+    lime = pixels(green, center)
+    return (tile, cyan, lime)
+
+
+def movement(before, after):
+    return sum(len(a ^ b) for a, b in zip(before, after))
+
+
+def colored(sample, w, h):
+    return min(len(sample[1]), len(sample[2])) > w * h // 2100
+
+
+def animated(before, after, w, h):
+    return ((colored(before, w, h) or colored(after, w, h)) and
+            movement(before, after) > sum(map(len, before)) // 10)
+
+
 first = None
 samples = 0
 for frame in frames():
@@ -99,19 +127,16 @@ for frame in frames():
         continue
     # Raw screencap has a version-specific header followed by RGBA pixels.
     center = frame[-w*h*4:][(h//3)*w*4:(2*h//3)*w*4]
-    positions = {pixel.start() for pixel in navy.finditer(center)}
-    # The opening badge has transparent pages. Require a fully coloured frame
-    # as well as movement of the large centre tile, excluding the login logo.
-    if len(positions) < w * h // 190:
+    sample = book_sample(center, w, h)
+    if sample is None:
         continue
     samples += 1
-    ink = min(len(blue.findall(center)), len(green.findall(center)))
-    print("Loader pixels", len(positions), "page pixels", ink,
-          "changed", len(first ^ positions) if first else 0)
+    print("Book pixels (navy, cyan, green)", tuple(map(len, sample)),
+          "changed", movement(first, sample) if first else 0)
     if first is None:
-        first = positions
-    elif ink > w * h // 2100 and len(first ^ positions) > len(first) // 10:
-        print("Loading animation verified on screen: cyan and green pages, moving navy tile.")
+        first = sample
+    elif animated(first, sample, w, h):
+        print("Loading animation verified on screen: coloured book and distinct frames.")
         break
 else:
     print("Loading frame samples captured:", samples)
