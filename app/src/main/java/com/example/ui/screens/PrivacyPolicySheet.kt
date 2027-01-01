@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,12 +43,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import com.example.ui.components.ResourceImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
@@ -180,8 +180,8 @@ fun PrivacyPolicySheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
+                ResourceImage(
+                    id = R.drawable.ic_hisabkhata_logo,
                     contentDescription = strings.appTitle,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(38.dp)
@@ -260,7 +260,7 @@ fun PrivacyPolicySheet(
                         clipboard?.setPrimaryClip(ClipData.newPlainText(strings.privacyPolicyTitle, fullPolicyPlainText))
                         onCopiedFeedback(strings.policyCopied)
                     },
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion()
                         .weight(1f)
                         .testTag("copy_privacy_policy_button"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
@@ -283,7 +283,7 @@ fun PrivacyPolicySheet(
                         context.startActivity(Intent.createChooser(intent, strings.privacyPolicyTitle))
                     },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion()
                         .weight(1f)
                         .testTag("share_privacy_policy_button"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)

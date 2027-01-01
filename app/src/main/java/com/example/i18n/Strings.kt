@@ -191,6 +191,7 @@ sealed class AppStrings {
     abstract val savePng: String
     abstract val sharePng: String
     abstract val pngExportSuccess: String
+    abstract val pngExportError: String
     abstract val yearly: String
     abstract val todaySummaryTitle: String
     abstract val todayEntriesSuffix: String
@@ -493,6 +494,7 @@ object EnStrings : AppStrings() {
     override val savePng = "Save PNG"
     override val sharePng = "Share PNG"
     override val pngExportSuccess = "PNG statement saved"
+    override val pngExportError = "Could not save the PNG. Check free space and try another folder."
     override val yearly = "Yearly"
     override val todaySummaryTitle = "Today's Activity"
     override val todayEntriesSuffix = "today"
@@ -786,6 +788,7 @@ object BnStrings : AppStrings() {
     override val savePng = "PNG সেভ"
     override val sharePng = "PNG শেয়ার"
     override val pngExportSuccess = "PNG স্টেটমেন্ট সেভ হয়েছে"
+    override val pngExportError = "PNG সেভ হয়নি। ফোনে জায়গা আছে কি না দেখে অন্য ফোল্ডারে আবার চেষ্টা করুন।"
     override val yearly = "বার্ষিক"
     override val todaySummaryTitle = "আজকের হিসাব"
     override val todayEntriesSuffix = "টি আজ"

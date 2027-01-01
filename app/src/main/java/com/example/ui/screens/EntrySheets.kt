@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -140,13 +141,13 @@ fun AddEditTransactionSheet(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.tapMotion(), onClick = {
                     datePickerState.selectedDateMillis?.let { dateMillis = it }
                     showDatePicker = false
                 }) { Text(strings.confirm) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDatePicker = false }) { Text(strings.cancel) }
             }
         ) {
             DatePicker(state = datePickerState)
@@ -160,6 +161,7 @@ fun AddEditTransactionSheet(
             text = { Text(strings.deleteConfirmMessage) },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.tapMotion(),
                     onClick = {
                         showDeleteConfirm = false
                         onDelete(existing.id)
@@ -168,7 +170,7 @@ fun AddEditTransactionSheet(
                 ) { Text(strings.delete) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -204,7 +206,7 @@ fun AddEditTransactionSheet(
                 if (existing != null) {
                     IconButton(
                         onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.testTag("delete_transaction_button")
+                        modifier = Modifier.tapMotion().testTag("delete_transaction_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
@@ -305,7 +307,7 @@ fun AddEditTransactionSheet(
                             amountError = false
                         },
                         label = { Text("+${currency.symbol}$step") },
-                        modifier = Modifier.testTag("quick_amount_$step")
+                        modifier = Modifier.tapMotion().testTag("quick_amount_$step")
                     )
                 }
             }
@@ -328,6 +330,7 @@ fun AddEditTransactionSheet(
                 ) {
                     categories.forEach { cat ->
                         FilterChip(
+                            modifier = Modifier.tapMotion(),
                             selected = category == cat,
                             onClick = { category = cat },
                             leadingIcon = {
@@ -358,6 +361,7 @@ fun AddEditTransactionSheet(
                 ) {
                     PaymentMethod.entries.forEach { method ->
                         FilterChip(
+                            modifier = Modifier.tapMotion(),
                             selected = paymentMethod == method,
                             onClick = { paymentMethod = method },
                             leadingIcon = {
@@ -386,16 +390,19 @@ fun AddEditTransactionSheet(
                         Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
                     }
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = formatShortDate(dateMillis, strings, language) == strings.today,
                         onClick = { dateMillis = todayMillis },
                         label = { Text(strings.today) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = formatShortDate(dateMillis, strings, language) == strings.yesterday,
                         onClick = { dateMillis = yesterdayMillis },
                         label = { Text(strings.yesterday) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = false,
                         onClick = { showDatePicker = true },
                         leadingIcon = {
@@ -433,7 +440,7 @@ fun AddEditTransactionSheet(
                     }
                 },
                 enabled = !isBusy,
-                modifier = Modifier
+                modifier = Modifier.tapMotion(!isBusy)
                     .fillMaxWidth()
                     .height(52.dp)
                     .testTag("save_transaction_button"),
@@ -525,13 +532,13 @@ fun AddEditLedgerEntrySheet(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.tapMotion(), onClick = {
                     datePickerState.selectedDateMillis?.let { dateMillis = it }
                     showDatePicker = false
                 }) { Text(strings.confirm) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDatePicker = false }) { Text(strings.cancel) }
             }
         ) {
             DatePicker(state = datePickerState)
@@ -545,6 +552,7 @@ fun AddEditLedgerEntrySheet(
             text = { Text(strings.deleteConfirmMessage + if (linkedCash) " " + strings.cashDelete else "") },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.tapMotion(),
                     onClick = {
                         showDeleteConfirm = false
                         onDelete(existing.id)
@@ -553,7 +561,7 @@ fun AddEditLedgerEntrySheet(
                 ) { Text(strings.delete) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -587,7 +595,7 @@ fun AddEditLedgerEntrySheet(
                     )
                 }
                 if (existing != null) {
-                    IconButton(enabled = !isBusy, onClick = { showDeleteConfirm = true }) {
+                    IconButton(modifier = Modifier.tapMotion(!isBusy), enabled = !isBusy, onClick = { showDeleteConfirm = true }) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = strings.deleteEntry,
@@ -603,9 +611,9 @@ fun AddEditLedgerEntrySheet(
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.small)
                     .testTag("ledger_settlement_toggle")
-                    .clickable { toggleSettlement(!settlement) }
+                    .tapMotion().clickable { toggleSettlement(!settlement) }
             ) {
-                Checkbox(checked = settlement, onCheckedChange = ::toggleSettlement)
+                Checkbox(modifier = Modifier.tapMotion(), checked = settlement, onCheckedChange = ::toggleSettlement)
                 Text(
                     text = strings.markSettlement,
                     style = MaterialTheme.typography.bodyMedium
@@ -676,6 +684,7 @@ fun AddEditLedgerEntrySheet(
                 ) {
                     existingContacts.take(6).forEach { c ->
                         FilterChip(
+                            modifier = Modifier.tapMotion(),
                             selected = contactName.equals(c.contactName, ignoreCase = true),
                             onClick = {
                                 contactName = c.contactName
@@ -750,7 +759,7 @@ fun AddEditLedgerEntrySheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(onClick = { showDatePicker = true }) {
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDatePicker = true }) {
                     Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(strings.pickDate)
@@ -777,7 +786,7 @@ fun AddEditLedgerEntrySheet(
                     }
                 },
                 enabled = !isBusy,
-                modifier = Modifier
+                modifier = Modifier.tapMotion(!isBusy)
                     .fillMaxWidth()
                     .height(52.dp)
                     .testTag("save_ledger_button"),
@@ -885,10 +894,10 @@ internal fun SettlementForm(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(enabled = !isBusy, onClick = onDismiss) { Text(strings.cancel) }
+            TextButton(modifier = Modifier.tapMotion(!isBusy), enabled = !isBusy, onClick = onDismiss) { Text(strings.cancel) }
             Button(
                 enabled = !isBusy,
-                modifier = Modifier.testTag("confirm_settlement"),
+                modifier = Modifier.tapMotion(!isBusy).testTag("confirm_settlement"),
                 onClick = {
                     val parsed = parseAmountInput(amountText)
                     if (parsed == null || parsed > maxDue) {
@@ -953,7 +962,7 @@ private fun TypeToggleButton(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .tapMotion().clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = if (selected) activeContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         border = BorderStroke(

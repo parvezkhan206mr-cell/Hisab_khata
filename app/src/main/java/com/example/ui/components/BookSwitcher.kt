@@ -52,7 +52,7 @@ fun BookSwitcher(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) colors.primary else Color.Transparent)
-                    .selectable(
+                    .tapMotion(enabled).selectable(
                         selected = selected, enabled = enabled, role = Role.Tab,
                         onClick = { if (!selected) onSelect(book) }
                     )

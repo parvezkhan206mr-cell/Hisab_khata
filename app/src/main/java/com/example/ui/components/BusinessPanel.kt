@@ -64,10 +64,10 @@ internal fun BusinessPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onLedger, modifier = Modifier.weight(1f).testTag("dashboard_ledger_strip")) {
+            TextButton(onClick = onLedger, modifier = Modifier.tapMotion().weight(1f).testTag("dashboard_ledger_strip")) {
                 Text(strings.businessLedgerSummary, style = MaterialTheme.typography.titleSmall)
             }
-            TextButton(onClick = onReport, modifier = Modifier.testTag("quick_action_statement")) {
+            TextButton(onClick = onReport, modifier = Modifier.tapMotion().testTag("quick_action_statement")) {
                 Icon(Icons.Outlined.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(strings.quickReport, modifier = Modifier.padding(start = 6.dp))
             }
@@ -93,7 +93,7 @@ private fun BookAmount(
 ) {
     Surface(
         onClick = onAdd,
-        modifier = modifier.testTag("business_$tag"),
+        modifier = modifier.tapMotion().testTag("business_$tag"),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, LocalLedgerColors.current.cardBorder)

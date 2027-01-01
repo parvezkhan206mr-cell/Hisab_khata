@@ -3,7 +3,7 @@ package com.example
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
+import com.example.ui.components.rememberStatementSave
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,7 +13,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,10 +76,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import com.example.ui.components.ResourceImage
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
@@ -166,8 +166,6 @@ import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.google.android.gms.ads.MobileAds
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -193,9 +191,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         enableEdgeToEdge()
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching { MobileAds.initialize(applicationContext) {} }
-        }
         setContent {
             val premiumPrefs = remember { PremiumPreferences(applicationContext) }
             val prefsState by premiumPrefs.state.collectAsStateWithLifecycle()
@@ -206,10 +201,10 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
             HisabKhataTheme(darkTheme = darkTheme, business = prefsState.accountScope == AccountScope.BUSINESS) {
-                LaunchContent { opening ->
-                    // Start signed-in ledger loading immediately. The signed-out form can wait
-                    // for the intro, avoiding a second expensive layout behind the animation.
-                    if (!opening || Firebase.auth.currentUser != null) {
+                // Signed-in users go straight to the PIN gate or the real data loader.
+                val showIntro = remember { Firebase.auth.currentUser == null }
+                LaunchContent(showIntro) { opening ->
+                    if (!opening) {
                         AppNavigation(premiumPrefs = premiumPrefs)
                     }
                 }
@@ -227,7 +222,7 @@ fun AppNavigation(
     val user = currentUser
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val manager = remember(context) { CredentialManager.create(context) }
+    val manager by remember(context) { lazy { CredentialManager.create(context) } }
     var endingSession by remember { mutableStateOf(false) }
     var sessionMessage by remember { mutableStateOf<String?>(null) }
 
@@ -312,7 +307,7 @@ fun AppNavigation(
                     onDismissRequest = { sessionMessage = null },
                     title = { Text("Account action incomplete") },
                     text = { Text(message) },
-                    confirmButton = { TextButton(onClick = { sessionMessage = null }) { Text("OK") } }
+                    confirmButton = { TextButton(modifier = Modifier.tapMotion(), onClick = { sessionMessage = null }) { Text("OK") } }
                 )
             }
         }
@@ -347,7 +342,9 @@ private fun MainLedgerApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (prefsState.pinLockEnabled && !isPinUnlocked) {
+    val unlocked = !prefsState.pinLockEnabled || isPinUnlocked
+    val statementSave = rememberStatementSave(currentUserId, unlocked)
+    if (!unlocked) {
         PinLockScreen(
             strings = stringsFor(lockLanguage),
             onVerifyPin = { candidate -> withContext(Dispatchers.Default) { premiumPrefs.verifyPin(candidate) } },
@@ -421,7 +418,6 @@ private fun MainLedgerApp(
     var showStatementSheet by remember(book) { mutableStateOf(false) }
     var showSetPinDialog by remember(book) { mutableStateOf(false) }
     var showDeleteReauth by remember(book) { mutableStateOf(false) }
-    var pendingSavePngBitmap by remember(book) { mutableStateOf<Bitmap?>(null) }
     var pendingRestore by remember(book) { mutableStateOf<BackupPayload?>(null) }
     val referralCode = remember(currentUserId) { PremiumPreferences.buildReferralCode(currentUserId) }
 
@@ -488,25 +484,6 @@ private fun MainLedgerApp(
         }
     }
 
-    val savePngLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("image/png")
-    ) { uri ->
-        val bmp = pendingSavePngBitmap
-        pendingSavePngBitmap = null
-        if (uri == null || bmp == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                StatementPngGenerator.writeBitmapToUri(context, bmp, uri)
-            }
-            result.onSuccess {
-                showStatementSheet = false
-                viewModel.notifyPngExported()
-            }.onFailure { err ->
-                viewModel.notifyBackupError(err.localizedMessage ?: latestStrings.backupInvalidError)
-            }
-        }
-    }
-
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -533,7 +510,6 @@ private fun MainLedgerApp(
             StatusFeedback.SYNC_SUCCESS -> strings.syncSuccess
             StatusFeedback.BACKUP_EXPORTED -> strings.backupExportSuccess
             StatusFeedback.BACKUP_RESTORED -> strings.backupRestoreSuccess
-            StatusFeedback.PNG_EXPORTED -> strings.pngExportSuccess
         }
         snackbarHostState.showSnackbar(message)
         viewModel.clearFeedback()
@@ -588,7 +564,7 @@ private fun MainLedgerApp(
                         )
                     }
                     if (hasGoogle) {
-                        OutlinedButton(onClick = { showDeleteReauth = false; onEndSession(true, null) }) {
+                        OutlinedButton(modifier = Modifier.tapMotion(), onClick = { showDeleteReauth = false; onEndSession(true, null) }) {
                             Text("Verify with Google and delete")
                         }
                     }
@@ -596,14 +572,14 @@ private fun MainLedgerApp(
                 }
             },
             confirmButton = {
-                if (hasPassword) Button(enabled = password.isNotEmpty(), onClick = {
+                if (hasPassword) Button(modifier = Modifier.tapMotion(password.isNotEmpty()), enabled = password.isNotEmpty(), onClick = {
                     val candidate = password
                     password = ""
                     showDeleteReauth = false
                     onEndSession(true, candidate)
                 }) { Text("Verify and delete") }
             },
-            dismissButton = { TextButton(onClick = { showDeleteReauth = false }) { Text(strings.cancel) } }
+            dismissButton = { TextButton(modifier = Modifier.tapMotion(), onClick = { showDeleteReauth = false }) { Text(strings.cancel) } }
         )
     }
 
@@ -661,10 +637,9 @@ private fun MainLedgerApp(
             strings = strings,
             language = model.language,
             currency = model.currency,
+            saving = statementSave.busy,
             onSavePng = { bitmap, prefix ->
-                pendingSavePngBitmap = bitmap
-                val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                savePngLauncher.launch("${prefix}_$dateStamp.png")
+                statementSave.start(bitmap, prefix, model.language)
             },
             onSharePng = { bitmap, prefix ->
                 scope.launch {
@@ -833,7 +808,7 @@ private fun MainLedgerApp(
                             }
                         },
                         enabled = !isBusy,
-                        modifier = Modifier
+                        modifier = Modifier.tapMotion(!isBusy)
                             .fillMaxWidth()
                             .testTag("restore_merge_button")
                     ) {
@@ -847,7 +822,7 @@ private fun MainLedgerApp(
                         },
                         enabled = !isBusy,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = extended.expense),
-                        modifier = Modifier
+                        modifier = Modifier.tapMotion(!isBusy)
                             .fillMaxWidth()
                             .testTag("restore_replace_button")
                     ) {
@@ -858,6 +833,7 @@ private fun MainLedgerApp(
             confirmButton = {},
             dismissButton = {
                 TextButton(
+                    modifier = Modifier.tapMotion(!isBusy),
                     onClick = { pendingRestore = null },
                     enabled = !isBusy
                 ) {
@@ -1009,8 +985,8 @@ private fun MainLedgerApp(
                     TopAppBar(
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
+                                ResourceImage(
+                                    id = R.drawable.ic_hisabkhata_logo,
                                     contentDescription = strings.appTitle,
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(36.dp)
@@ -1047,7 +1023,7 @@ private fun MainLedgerApp(
                                 )
                                 IconButton(
                                     onClick = { showSettingsSheet = true },
-                                    modifier = Modifier.testTag("settings_button")
+                                    modifier = Modifier.tapMotion().testTag("settings_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Settings,
@@ -1098,7 +1074,7 @@ private fun MainLedgerApp(
                                     )
                                 },
                                 label = { Text(strings.tabDashboard) },
-                                modifier = Modifier.testTag("nav_dashboard")
+                                modifier = Modifier.tapMotion().testTag("nav_dashboard")
                             )
                             NavigationBarItem(
                                 selected = currentTab == AppTab.TRANSACTIONS,
@@ -1110,7 +1086,7 @@ private fun MainLedgerApp(
                                     )
                                 },
                                 label = { Text(strings.tabTransactions) },
-                                modifier = Modifier.testTag("nav_transactions")
+                                modifier = Modifier.tapMotion().testTag("nav_transactions")
                             )
                             NavigationBarItem(
                                 selected = currentTab == AppTab.LEDGER,
@@ -1122,7 +1098,7 @@ private fun MainLedgerApp(
                                     )
                                 },
                                 label = { Text(strings.tabLedger) },
-                                modifier = Modifier.testTag("nav_ledger")
+                                modifier = Modifier.tapMotion().testTag("nav_ledger")
                             )
                         }
                     }
@@ -1158,7 +1134,7 @@ private fun MainLedgerApp(
                         },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.testTag("primary_add_fab")
+                        modifier = Modifier.tapMotion().testTag("primary_add_fab")
                     )
                 }
             }
@@ -1176,6 +1152,7 @@ private fun MainLedgerApp(
                     ) {
                         Spacer(Modifier.height(12.dp))
                         NavigationRailItem(
+                            modifier = Modifier.tapMotion(),
                             selected = currentTab == AppTab.DASHBOARD,
                             onClick = { currentTab = AppTab.DASHBOARD },
                             icon = {
@@ -1187,6 +1164,7 @@ private fun MainLedgerApp(
                             label = { Text(strings.tabDashboard) }
                         )
                         NavigationRailItem(
+                            modifier = Modifier.tapMotion(),
                             selected = currentTab == AppTab.TRANSACTIONS,
                             onClick = { currentTab = AppTab.TRANSACTIONS },
                             icon = {
@@ -1198,6 +1176,7 @@ private fun MainLedgerApp(
                             label = { Text(strings.tabTransactions) }
                         )
                         NavigationRailItem(
+                            modifier = Modifier.tapMotion(),
                             selected = currentTab == AppTab.LEDGER,
                             onClick = { currentTab = AppTab.LEDGER },
                             icon = {
@@ -1245,7 +1224,7 @@ private fun MainLedgerApp(
                                         Spacer(Modifier.height(18.dp))
                                         Button(
                                             onClick = { viewModel.continueToAppWhileSyncing() },
-                                            modifier = Modifier.testTag("loading_continue_button")
+                                            modifier = Modifier.tapMotion().testTag("loading_continue_button")
                                         ) {
                                             Text(strings.tabDashboard)
                                         }
@@ -1256,7 +1235,7 @@ private fun MainLedgerApp(
                                                     slowLoading = false
                                                     viewModel.retryInitialization()
                                                 },
-                                                modifier = Modifier.testTag("loading_retry_button")
+                                                modifier = Modifier.tapMotion().testTag("loading_retry_button")
                                             ) {
                                                 Text(strings.retry)
                                             }
@@ -1264,7 +1243,7 @@ private fun MainLedgerApp(
                                                 onClick = {
                                                     onEndSession(false, null)
                                                 },
-                                                modifier = Modifier.testTag("loading_sign_out_button")
+                                                modifier = Modifier.tapMotion().testTag("loading_sign_out_button")
                                             ) {
                                                 Text(strings.signOut)
                                             }
@@ -1295,7 +1274,7 @@ private fun MainLedgerApp(
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Button(
                                             onClick = { viewModel.retryInitialization() },
-                                            modifier = Modifier.testTag("error_retry_button")
+                                            modifier = Modifier.tapMotion().testTag("error_retry_button")
                                         ) {
                                             Text(strings.retry)
                                         }
@@ -1303,7 +1282,7 @@ private fun MainLedgerApp(
                                             onClick = {
                                                 onEndSession(false, null)
                                             },
-                                            modifier = Modifier.testTag("error_sign_out_button")
+                                            modifier = Modifier.tapMotion().testTag("error_sign_out_button")
                                         ) {
                                             Text(strings.signOut)
                                         }
@@ -1347,7 +1326,13 @@ private fun MainLedgerApp(
                                     AppTab.TRANSACTIONS -> TransactionsScreen(
                                         model = state.data,
                                         strings = strings,
-                                        onSearchChange = viewModel::updateSearchQuery,
+                                        searchQuery = viewModel.filterInputs.collectAsStateWithLifecycle().value
+                                            .takeIf { it.activeScope == state.data.activeScope }?.searchQuery
+                                            ?: state.data.filters.searchQuery,
+                                        onSearchChange = {
+                                            if (viewModel.filterInputs.value.activeScope == state.data.activeScope)
+                                                viewModel.updateSearchQuery(it)
+                                        },
                                         onTypeFilterChange = viewModel::updateTypeFilter,
                                         onCategoryFilterChange = viewModel::updateCategoryFilter,
                                         onPaymentFilterChange = viewModel::updatePaymentFilter,
@@ -1362,7 +1347,13 @@ private fun MainLedgerApp(
                                         businessName = prefsState.businessName,
                                         model = state.data,
                                         strings = strings,
-                                        onSearchChange = viewModel::updateLedgerSearch,
+                                        searchQuery = viewModel.filterInputs.collectAsStateWithLifecycle().value
+                                            .takeIf { it.activeScope == state.data.activeScope }?.ledgerSearchQuery
+                                            ?: state.data.filters.ledgerSearchQuery,
+                                        onSearchChange = {
+                                            if (viewModel.filterInputs.value.activeScope == state.data.activeScope)
+                                                viewModel.updateLedgerSearch(it)
+                                        },
                                         onFilterChange = viewModel::updateLedgerFilter,
                                         onAddLedgerForContact = { name, phone, direction ->
                                             editingLedgerEntry = null
@@ -1455,13 +1446,13 @@ private fun BudgetLimitDialog(
                     val parsed = if (cleaned.isEmpty()) 0.0 else cleaned.toDoubleOrNull() ?: 0.0
                     onSave(parsed.coerceIn(0.0, 1_000_000_000.0))
                 },
-                modifier = Modifier.testTag("save_budget_button")
+                modifier = Modifier.tapMotion().testTag("save_budget_button")
             ) {
                 Text(strings.confirm)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(modifier = Modifier.tapMotion(), onClick = onDismiss) {
                 Text(strings.cancel)
             }
         }
@@ -1526,13 +1517,13 @@ private fun SavingsGoalDialog(
                     val parsed = if (cleaned.isEmpty()) 0.0 else cleaned.toDoubleOrNull() ?: 0.0
                     onSave(nameText, parsed.coerceIn(0.0, 1_000_000_000.0))
                 },
-                modifier = Modifier.testTag("save_savings_goal_button")
+                modifier = Modifier.tapMotion().testTag("save_savings_goal_button")
             ) {
                 Text(strings.confirm)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(modifier = Modifier.tapMotion(), onClick = onDismiss) {
                 Text(strings.cancel)
             }
         }

@@ -42,8 +42,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -327,7 +333,7 @@ fun DashboardScreen(
                     )
                     TextButton(
                         onClick = onSeeAllTransactions,
-                        modifier = Modifier.testTag("see_all_transactions_button")
+                        modifier = Modifier.tapMotion().testTag("see_all_transactions_button")
                     ) {
                         Text(strings.seeAll)
                         Spacer(Modifier.width(4.dp))
@@ -402,7 +408,7 @@ private fun PeriodSelectorBar(
                 ) {
                     IconButton(
                         onClick = { onShiftPeriod(-1) },
-                        modifier = Modifier.testTag("prev_period_button")
+                        modifier = Modifier.tapMotion().testTag("prev_period_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.ChevronLeft,
@@ -426,7 +432,7 @@ private fun PeriodSelectorBar(
                     IconButton(
                         onClick = { onShiftPeriod(1) },
                         enabled = nextEnabled,
-                        modifier = Modifier.testTag("next_period_button")
+                        modifier = Modifier.tapMotion(nextEnabled).testTag("next_period_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.ChevronRight,
@@ -447,19 +453,19 @@ private fun PeriodSelectorBar(
                 selected = model.dashboardPeriodMode == DashboardPeriodMode.MONTHLY,
                 onClick = { onSetPeriodMode(DashboardPeriodMode.MONTHLY) },
                 label = { Text(strings.monthly) },
-                modifier = Modifier.testTag("period_monthly_chip")
+                modifier = Modifier.tapMotion().testTag("period_monthly_chip")
             )
             FilterChip(
                 selected = model.dashboardPeriodMode == DashboardPeriodMode.YEARLY,
                 onClick = { onSetPeriodMode(DashboardPeriodMode.YEARLY) },
                 label = { Text(strings.yearly) },
-                modifier = Modifier.testTag("period_yearly_chip")
+                modifier = Modifier.tapMotion().testTag("period_yearly_chip")
             )
             FilterChip(
                 selected = model.dashboardPeriodMode == DashboardPeriodMode.ALL_TIME,
                 onClick = { onSetPeriodMode(DashboardPeriodMode.ALL_TIME) },
                 label = { Text(strings.allTime) },
-                modifier = Modifier.testTag("period_all_time_chip")
+                modifier = Modifier.tapMotion().testTag("period_all_time_chip")
             )
         }
     }
@@ -546,7 +552,7 @@ private fun BalanceOverviewCard(
                 }
                 IconButton(
                     onClick = onTogglePrivacy,
-                    modifier = Modifier.testTag("privacy_mask_toggle")
+                    modifier = Modifier.tapMotion().testTag("privacy_mask_toggle")
                 ) {
                     Icon(
                         imageVector = if (masked) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
@@ -558,13 +564,11 @@ private fun BalanceOverviewCard(
             }
 
             Spacer(Modifier.height(2.dp))
-            Text(
-                modifier = Modifier.testTag("dashboard_net_balance"),
+            FittedAmount(
+                modifier = Modifier.fillMaxWidth().testTag("dashboard_net_balance"),
                 text = formatMoneyMaybeMasked(model.dashboardNetBalance, model.currency, masked, language = model.language),
                 style = MaterialTheme.typography.displaySmall,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = Color.White
             )
 
             if (!model.isDashboardAllTime) {
@@ -600,6 +604,26 @@ private fun BalanceOverviewCard(
                 )
             }
         }
+    }
+}
+
+/** Fit the actual shaped digits, including Bangla and the currency sign. At the
+ * legibility floor the amount can wrap, but a balance is never ellipsized. */
+@Composable
+internal fun FittedAmount(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val density = LocalDensity.current
+        val fitted = remember(text, style, width, density, measurer) {
+            val measured = measurer.measure(text, style, softWrap = false).size.width
+            if (measured <= width) style else {
+                val factor = (width * 0.96f / measured).coerceAtMost(1f)
+                val size = (style.fontSize.value * factor).coerceAtLeast(12f)
+                style.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
+            }
+        }
+        Text(text, modifier = Modifier.fillMaxWidth(), style = fitted, color = color)
     }
 }
 
@@ -644,13 +668,10 @@ private fun SummarySplitTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                FittedAmount(
                     text = amount,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
                 )
             }
         }
@@ -669,7 +690,7 @@ private fun LedgerOverviewStrip(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick)
+            .tapMotion().clickable(onClick = onClick)
             .testTag("dashboard_ledger_strip"),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,

@@ -25,6 +25,14 @@ fun localizeDigits(input: String, language: AppLanguage): String {
     return sb.toString()
 }
 
+// DecimalFormat is mutable. Keep one pair per worker, never share between threads.
+private val moneyFormats = object : ThreadLocal<Pair<DecimalFormat, DecimalFormat>>() {
+    override fun initialValue(): Pair<DecimalFormat, DecimalFormat> {
+        val symbols = DecimalFormatSymbols(Locale.US)
+        return DecimalFormat("#,##0", symbols) to DecimalFormat("#,##0.00", symbols)
+    }
+}
+
 fun formatMoney(
     amount: Double,
     currency: AppCurrency,
@@ -34,8 +42,8 @@ fun formatMoney(
 ): String {
     val decimal = MoneyMath.fromDouble(amount).abs()
     val isWhole = decimal.stripTrailingZeros().scale() <= 0
-    val pattern = if (isWhole) "#,##0" else "#,##0.00"
-    val formatter = DecimalFormat(pattern, DecimalFormatSymbols(Locale.US))
+    val formats = checkNotNull(moneyFormats.get())
+    val formatter = if (isWhole) formats.first else formats.second
     val formatted = localizeDigits(formatter.format(decimal), language)
     val prefix = when {
         showSign -> if (isPositive) "+" else "-"

@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -190,7 +191,7 @@ fun ReferralSheet(
                                 clipboard?.setPrimaryClip(ClipData.newPlainText(strings.yourReferralCode, referralCode))
                                 onFeedback(strings.codeCopied)
                             },
-                            modifier = Modifier
+                            modifier = Modifier.tapMotion()
                                 .weight(1f)
                                 .testTag("copy_referral_code_button"),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
@@ -213,7 +214,7 @@ fun ReferralSheet(
                                 context.startActivity(Intent.createChooser(intent, strings.inviteChooserTitle))
                             },
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier
+                            modifier = Modifier.tapMotion()
                                 .weight(1f)
                                 .testTag("share_referral_invite_button"),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
@@ -309,7 +310,7 @@ fun ReferralSheet(
                                     }
                                 }
                             },
-                            modifier = Modifier
+                            modifier = Modifier.tapMotion()
                                 .fillMaxWidth()
                                 .testTag("apply_referral_code_button")
                         ) {

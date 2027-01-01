@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -177,7 +178,7 @@ fun PinLockScreen(
                                     },
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier
+                                    modifier = Modifier.tapMotion()
                                         .size(72.dp)
                                         .testTag("pin_key_del")
                                 ) {
@@ -194,7 +195,7 @@ fun PinLockScreen(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surface,
                                     tonalElevation = 1.dp,
-                                    modifier = Modifier
+                                    modifier = Modifier.tapMotion()
                                         .size(72.dp)
                                         .border(
                                             1.dp,
@@ -232,12 +233,12 @@ fun PinLockScreen(
                             } finally { busy = false }
                         }
                     },
-                    modifier = Modifier.testTag("pin_unlock_button")
+                    modifier = Modifier.tapMotion(!busy && entered.length in 4..6).testTag("pin_unlock_button")
                 ) { Text(strings.confirm) }
                 TextButton(
                     onClick = onSignOut,
                     enabled = !busy,
-                    modifier = Modifier.testTag("pin_sign_out_button")
+                    modifier = Modifier.tapMotion(!busy).testTag("pin_sign_out_button")
                 ) {
                     Text(strings.signOut)
                 }
@@ -305,7 +306,7 @@ fun SetPinDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text(strings.cancel) }
+            TextButton(modifier = Modifier.tapMotion(!busy), onClick = onDismiss, enabled = !busy) { Text(strings.cancel) }
         },
         confirmButton = {
             Button(
@@ -328,7 +329,7 @@ fun SetPinDialog(
                         }
                     }
                 },
-                modifier = Modifier.testTag("save_pin_button")
+                modifier = Modifier.tapMotion(!busy).testTag("save_pin_button")
             ) {
                 Text(strings.saveEntry)
             }

@@ -42,13 +42,15 @@ import com.example.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
+private const val INTRO_SPEED = 1.35f
+
 private fun motionEnabled() =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
 /** Keep navigation and account loading running behind one bounded, cold-start animation. */
 @Composable
-internal fun LaunchContent(content: @Composable (Boolean) -> Unit) {
-    var opening by rememberSaveable { mutableStateOf(motionEnabled()) }
+internal fun LaunchContent(showIntro: Boolean, content: @Composable (Boolean) -> Unit) {
+    var opening by rememberSaveable { mutableStateOf(showIntro && motionEnabled()) }
     Box(Modifier.fillMaxSize()) {
         Box(if (opening) Modifier.clearAndSetSemantics { } else Modifier) { content(opening) }
         if (opening) {
@@ -89,16 +91,17 @@ internal fun AppLoading(size: Dp, onIntroFinished: (() -> Unit)? = null) {
             LaunchedEffect(result) {
                 // Start the time budget on the first display frame, not while cold-start work runs.
                 withFrameNanos { }
-                withTimeoutOrNull(1500L) {
+                withTimeoutOrNull(900L) {
                     val clip = result.awaitOrNull() ?: return@withTimeoutOrNull
                     withFrameNanos { }
-                    delay(clip.duration.toLong())
+                    delay((clip.duration / INTRO_SPEED).toLong())
                 }
                 onIntroFinished()
             }
             LottieAnimation(
                 composition = composition,
                 modifier = Modifier.fillMaxSize(),
+                speed = INTRO_SPEED,
                 iterations = 1
             )
         } else if (result.isFailure) {

@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -99,7 +100,8 @@ fun LedgerScreen(
     onEditLedgerEntry: (LedgerEntryDoc) -> Unit,
     onSettleContactClick: (ContactLedgerSummary) -> Unit,
     onDeleteContact: (ContactLedgerSummary) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchQuery: String = model.filters.ledgerSearchQuery
 ) {
     val extended = LocalLedgerColors.current
     var selectedContactKey by remember { mutableStateOf<String?>(null) }
@@ -205,15 +207,15 @@ fun LedgerScreen(
                 }
 
                 OutlinedTextField(
-                    value = model.filters.ledgerSearchQuery,
+                    value = searchQuery,
                     onValueChange = onSearchChange,
                     placeholder = { Text(strings.searchContactsPlaceholder) },
                     leadingIcon = {
                         Icon(Icons.Outlined.Search, contentDescription = strings.searchContactsPlaceholder)
                     },
                     trailingIcon = {
-                        if (model.filters.ledgerSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(modifier = Modifier.tapMotion(), onClick = { onSearchChange("") }) {
                                 Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
                             }
                         }
@@ -236,21 +238,25 @@ fun LedgerScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = model.filters.ledgerFilter == LedgerFilterOption.ALL,
                         onClick = { onFilterChange(LedgerFilterOption.ALL) },
                         label = { Text(strings.all) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = model.filters.ledgerFilter == LedgerFilterOption.RECEIVABLE,
                         onClick = { onFilterChange(LedgerFilterOption.RECEIVABLE) },
                         label = { Text(strings.ledgerReceivableFilter) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = model.filters.ledgerFilter == LedgerFilterOption.PAYABLE,
                         onClick = { onFilterChange(LedgerFilterOption.PAYABLE) },
                         label = { Text(strings.ledgerPayableFilter) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = model.filters.ledgerFilter == LedgerFilterOption.SETTLED,
                         onClick = { onFilterChange(LedgerFilterOption.SETTLED) },
                         label = { Text(strings.ledgerSettledFilter) }
@@ -360,7 +366,7 @@ private fun ContactLedgerCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
+            .tapMotion().clickable(onClick = onClick)
             .testTag("contact_card_${contact.key}"),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
@@ -441,7 +447,7 @@ private fun ContactLedgerCard(
                     FilledTonalButton(
                         onClick = onSettleClick,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("settle_contact_${contact.key}")
+                        modifier = Modifier.tapMotion().testTag("settle_contact_${contact.key}")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.CheckCircleOutline,
@@ -496,6 +502,7 @@ private fun ContactLedgerDetailSheet(
             },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.tapMotion(),
                     onClick = {
                         showDeleteConfirm = false
                         onDeleteContact()
@@ -506,7 +513,7 @@ private fun ContactLedgerDetailSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDeleteConfirm = false }) {
                     Text(strings.cancel)
                 }
             }
@@ -589,7 +596,7 @@ private fun ContactLedgerDetailSheet(
                                 }
                             }
                         },
-                        modifier = Modifier.testTag("share_contact_png_button")
+                        modifier = Modifier.tapMotion().testTag("share_contact_png_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Image,
@@ -613,7 +620,7 @@ private fun ContactLedgerDetailSheet(
                                 Intent.createChooser(sendIntent, strings.shareChooserTitle)
                             )
                         },
-                        modifier = Modifier.testTag("share_contact_statement_button")
+                        modifier = Modifier.tapMotion().testTag("share_contact_statement_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Share,
@@ -623,7 +630,7 @@ private fun ContactLedgerDetailSheet(
                     }
                     IconButton(
                         onClick = { showDeleteConfirm = true },
-                        modifier = Modifier.testTag("delete_contact_button")
+                        modifier = Modifier.tapMotion().testTag("delete_contact_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
@@ -695,7 +702,7 @@ private fun ContactLedgerDetailSheet(
             ) {
                 OutlinedButton(
                     onClick = { onAddEntry(LedgerDirection.GIVEN) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.tapMotion().weight(1f)
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -703,7 +710,7 @@ private fun ContactLedgerDetailSheet(
                 }
                 OutlinedButton(
                     onClick = { onAddEntry(LedgerDirection.TAKEN) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.tapMotion().weight(1f)
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -712,7 +719,7 @@ private fun ContactLedgerDetailSheet(
                 if (!isSettled) {
                     Button(
                         onClick = onSettleClick,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.tapMotion().weight(1f)
                     ) {
                         Text(strings.settleUp, maxLines = 1)
                     }
@@ -739,7 +746,7 @@ private fun ContactLedgerDetailSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.small)
-                            .clickable { onEditEntry(entry) },
+                            .tapMotion().clickable { onEditEntry(entry) },
                         shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, extended.cardBorder)

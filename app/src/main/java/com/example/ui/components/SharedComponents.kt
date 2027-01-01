@@ -111,7 +111,7 @@ fun LanguageTogglePill(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(50))
-            .clickable(onClick = onToggle)
+            .tapMotion().clickable(onClick = onToggle)
             .testTag("language_toggle_pill"),
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -188,7 +188,7 @@ fun TransactionRowCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
+            .tapMotion().clickable(onClick = onClick)
             .testTag("transaction_item_${transaction.id}"),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,

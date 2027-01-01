@@ -151,10 +151,15 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     curl --fail --silent --show-error --location --retry 3 --max-time 90 \
         'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.1.2-build/app-debug.apk' -o "$old"
     echo 'adfbc1b086be3496f3758ea3c0499213bbb81dd27c42fa611ad4c0bdc11131ed'"  $old" | sha256sum -c -
+    # Also exercise the last shipped APK. Check both known fingerprints before installing.
+    current="$work/current.apk"
+    curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+        'https://github.com/parvezkhan206mr-cell/Hisab_khata/releases/download/v1.2.4-build/app-debug.apk' -o "$current"
+    echo '40c0a20f9bde3476239e3b3bffac554649449472362f74a0435221f66995d930'"  $current" | sha256sum -c -
     tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1 | xargs dirname)
     # SDK versions vary in how they label the signer. Require a nonempty
     # SHA-256 fingerprint and compare the complete signer sets before installing.
-    for source in "$old" "$apk"; do
+    for source in "$old" "$current" "$apk"; do
         echo "Verifying $source"
         "$tools/apksigner" verify --verbose --print-certs "$source" > "$source.certs"
         if ! awk 'tolower($0) ~ /^(v[0-9.]+ )?signer[: ]+.*certificate sha-256 digest:/ {
@@ -170,14 +175,15 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
         test -s "$source.signer"
     done
     cmp "$old.signer" "$apk.signer"
+    cmp "$current.signer" "$apk.signer"
     echo "APK signer SHA-256 matches the published 1.1.2 APK"
     adb shell dumpsys package "$package" > "$work/installed.txt"
     version=$(awk -F= '/^[[:space:]]*versionName=/{print $2; exit}' "$work/installed.txt" | tr -d '\r')
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 ]] || {
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != 1.1.2 && "$version" != 1.2.4 ]] || {
         echo "::error::Could not identify a newer installed version"
         exit 1
     }
-    echo "Testing published 1.1.2 to $version"
+    echo "Testing 1.1.2 through 1.2.4 to $version"
     sha256sum "$apk"
 
     # Reset only the disposable clean-install test, then preserve app files across the upgrade.
@@ -185,8 +191,11 @@ if [[ "${GITHUB_REPOSITORY:-}" == "parvezkhan206mr-cell/Hisab_khata" ]]; then
     adb uninstall "$package"
     adb install "$old"
     adb shell "run-as $package sh -c 'mkdir -p files && echo keep > files/upgrade-check'"
+    adb install -r "$current"
+    adb shell dumpsys package "$package" | grep -F "versionName=1.2.4"
+    adb shell "run-as $package cat files/upgrade-check" | grep -F keep
     if [[ $api == 34 ]]; then
-        # Resume a completed download inside the real 1.1.2 updater, using the unmodified new APK.
+        # Resume a completed download inside the real 1.2.4 updater, using the unmodified new APK.
         adb shell cmd appops set "$package" REQUEST_INSTALL_PACKAGES allow
         adb shell -T "run-as $package sh -c 'mkdir -p cache shared_prefs && cat > cache/hisabkhata-update.apk'" < "$apk"
         adb shell -T "run-as $package sh -c 'cat > shared_prefs/app_updates.xml'" <<XML
@@ -214,7 +223,7 @@ XML
         exit 1
     fi
     check_start
-    echo "Verified 1.1.2 -> $version upgrade, retained app file and relaunched on API $api"
+    echo "Verified 1.1.2 -> 1.2.4 -> $version upgrade, retained app file and relaunched on API $api"
 fi
 
 echo "Testing a staged update after process restart"
