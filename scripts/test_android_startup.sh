@@ -117,6 +117,7 @@ check_start() {
     echo "::error::App failed to display the login screen or closed during startup."
     adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
     adb logcat -b crash -d | tail -n 100
+    adb logcat -b events -d -s am_kill am_crash am_proc_died am_anr | grep -F "$package" | tail -n 20 || true
     return 1
 }
 echo "Testing first launch"
@@ -201,7 +202,17 @@ XML
         adb install -r "$apk"
     fi
     adb shell dumpsys package "$package" | grep -F "versionName=$version"
+    # The package table changes before PackageInstaller finishes stopping the
+    # replaced process. Let Android finish the replacement before launching again.
+    if [[ $api == 34 ]]; then
+        sleep 10
+        timeout 45 adb shell am wait-for-broadcast-idle
+    fi
     adb shell "run-as $package cat files/upgrade-check" | grep -F keep
+    if adb logcat -b crash -d | grep -F "Process: $package,"; then
+        echo "::error::Crash during upgrade"
+        exit 1
+    fi
     check_start
     echo "Verified 1.1.2 -> $version upgrade, retained app file and relaunched on API $api"
 fi
