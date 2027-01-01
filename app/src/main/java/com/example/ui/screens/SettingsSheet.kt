@@ -69,6 +69,9 @@ import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.example.ui.components.ResourceImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +81,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppThemeMode
 import com.example.data.InAppUpdateUiState
+import com.example.data.UpdateFeedbackEvent
 import com.example.i18n.AppStrings
 import com.example.i18n.formatMoney
 import com.example.i18n.formatSyncTime
@@ -837,90 +841,7 @@ fun SettingsSheet(
 
             HorizontalDivider()
 
-            // Google Play In-App Updates Card
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, extended.cardBorder)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SystemUpdate,
-                                contentDescription = strings.appUpdatesSection,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = strings.appUpdatesSection,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = when {
-                                        updateState.isInstalling -> strings.updateInstallingMessage
-                                        updateState.isDownloadedReadyToInstall -> strings.updateReadyToInstallMessage
-                                        updateState.isDownloading -> strings.updateDownloadingMessage
-                                        updateState.updateAvailable -> strings.updateAvailableMessage
-                                        else -> "${strings.appVersionLabel}: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        FilledTonalButton(
-                            onClick = {
-                                when {
-                                    updateState.isDownloadedReadyToInstall || updateState.updateAvailable -> onStartUpdate()
-                                    else -> onCheckForUpdates()
-                                }
-                            },
-                            enabled = !updateState.isChecking && !updateState.isDownloading && !updateState.isInstalling,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.tapMotion(!updateState.isChecking && !updateState.isDownloading && !updateState.isInstalling).testTag("check_updates_button")
-                        ) {
-                            if (updateState.isChecking) {
-                                AppLoading(22.dp)
-                                Spacer(Modifier.width(6.dp))
-                                Text(strings.checkingForUpdates, style = MaterialTheme.typography.labelMedium)
-                            } else {
-                                Text(
-                                    text = when {
-                                        updateState.isDownloading || updateState.isInstalling -> strings.updateNow
-                                        updateState.isDownloadedReadyToInstall -> strings.installUpdate
-                                        updateState.updateAvailable -> strings.updateNow
-                                        else -> strings.checkForUpdates
-                                    },
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
-                    }
-
-                    if (updateState.isDownloading || updateState.isInstalling) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
+            AppUpdatesCard(strings, updateState, onCheckForUpdates, onStartUpdate)
 
             HorizontalDivider()
 
@@ -946,6 +867,96 @@ fun SettingsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
+        }
+    }
+}
+
+internal fun InAppUpdateUiState.updateStatusText(strings: AppStrings): String? = when {
+    isChecking -> strings.checkingForUpdates
+    isDownloading -> strings.updateDownloadingMessage
+    isInstalling -> strings.updateInstallingMessage
+    else -> when (lastFeedback) {
+        UpdateFeedbackEvent.UPDATE_AVAILABLE -> "${strings.updateAvailableMessage} · $availableVersion"
+        UpdateFeedbackEvent.UP_TO_DATE -> strings.upToDateMessage
+        UpdateFeedbackEvent.CHECK_FAILED -> strings.updateCheckFailed
+        UpdateFeedbackEvent.PERMISSION_NEEDED -> strings.updatePermissionMessage
+        UpdateFeedbackEvent.UPDATE_CANCELLED -> strings.updateCancelledMessage
+        UpdateFeedbackEvent.UPDATE_FAILED -> strings.updateFailedMessage
+        null -> if (isDownloadedReadyToInstall) strings.updateReadyToInstallMessage else null
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AppUpdatesCard(
+    strings: AppStrings,
+    state: InAppUpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onStartUpdate: () -> Unit
+) {
+    val failed = state.lastFeedback == UpdateFeedbackEvent.CHECK_FAILED ||
+        state.lastFeedback == UpdateFeedbackEvent.UPDATE_FAILED
+    val buttonText = when {
+        state.isChecking -> strings.checkingForUpdates
+        state.isDownloadedReadyToInstall -> strings.installUpdate
+        state.availableVersion != null || state.isDownloading || state.isInstalling -> strings.updateNow
+        failed -> strings.retry
+        else -> strings.checkForUpdates
+    }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, LocalLedgerColors.current.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(strings.appUpdatesSection, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${strings.appVersionLabel}: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = if (state.isDownloadedReadyToInstall || state.availableVersion != null)
+                        onStartUpdate else onCheckForUpdates,
+                    enabled = !state.busy,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.tapMotion(!state.busy).testTag("check_updates_button")
+                ) {
+                    Text(buttonText, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (!state.isChecking) state.updateStatusText(strings)?.let { result ->
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().testTag("update_status")
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
         }
     }
 }
