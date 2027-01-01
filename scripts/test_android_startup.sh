@@ -25,11 +25,13 @@ test -s "$avd/config.ini"
 # An explicit pointer also supports tools that write their index outside ANDROID_AVD_HOME.
 printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$avd" "$api" > "$ANDROID_AVD_HOME/hisab-start.ini"
 emulator -list-avds | grep -Fx hisab-start
-# Keep the headless runner on software GLES. The API 34 emulator process
-# has crashed during cold starts when using the indirect graphics mode.
+# The API 34 emulator process has crashed during cold starts with both
+# direct and indirect SwiftShader GLES. Use ANGLE and a smaller framebuffer.
 graphics=(-gpu swiftshader_indirect)
 if [[ "$api" == 34 ]]; then
-    graphics=(-gpu swiftshader -feature -Vulkan)
+    graphics=(-gpu swangle)
+    sed -i -E '/^hw\.lcd\.(width|height|density)[[:space:]]*=/d' "$avd/config.ini"
+    printf '\nhw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=280\n' >> "$avd/config.ini"
 fi
 emulator -avd hisab-start -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
     "${graphics[@]}" -camera-back none -accel on > "$work/emulator.log" 2>&1 &
