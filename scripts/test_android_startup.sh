@@ -295,24 +295,35 @@ XML
     check_start
     echo "Verified 1.1.2 -> 1.2.6 -> $version upgrade, retained app file and relaunched on API $api"
 
-    # Read the launcher task card after upgrading from the long activity label.
+    # Some launchers expose only an icon in Overview. Check which activity
+    # owns the recent task and the label packaged for it on the device.
+    adb shell dumpsys activity recents > "$work/tasks.txt"
+    grep -F "$package/com.example.MainActivity" "$work/tasks.txt" || {
+        echo "::error::MainActivity missing from Android's recent tasks"
+        grep -F 'Recent #' "$work/tasks.txt" || true
+        exit 1
+    }
+    installed=$(adb shell pm path "$package" | tr -d '\r' | sed -n 's/^package:\(.*\/base.apk\)$/\1/p')
+    adb pull "$installed" "$work/installed.apk"
+    "$tools/aapt" dump badging "$work/installed.apk" > "$work/badging.txt"
+    grep -F "launchable-activity: name='com.example.MainActivity'" "$work/badging.txt" | grep -F "label='Khata 2X'" || {
+        echo "::error::Incorrect installed activity label"
+        grep -E '^(application:|launchable-activity:)' "$work/badging.txt" || true
+        exit 1
+    }
+    echo "Verified the Recents activity and installed label on API $api"
+
+    # Reject the previous title if the launcher also exposes it to accessibility.
     adb shell input keyevent KEYCODE_APP_SWITCH
-    for attempt in {1..5}; do
-        sleep 1
-        if adb shell uiautomator dump /sdcard/recents.xml >/dev/null 2>&1 &&
-            adb exec-out cat /sdcard/recents.xml > "$work/recents.xml" &&
-            grep -Eq 'package="[^"]*launcher[^"]*"' "$work/recents.xml" &&
-            grep -Eq '(text|content-desc)="Khata 2X"' "$work/recents.xml" &&
-            ! grep -Fq 'Khata 2X - Personal' "$work/recents.xml"; then
-            echo "Verified Recents label: Khata 2X on API $api"
-            break
-        fi
-        if [[ $attempt == 5 ]]; then
-            echo "::error::Could not verify the short Khata 2X label in Recents."
-            grep -oE '(text|content-desc)="[^"]*Khata[^"]*"' "$work/recents.xml" || true
+    sleep 2
+    if adb shell uiautomator dump /sdcard/recents.xml >/dev/null 2>&1 &&
+        adb exec-out cat /sdcard/recents.xml > "$work/recents.xml"; then
+        grep -oE '(text|content-desc)="[^"]*Khata[^"]*"' "$work/recents.xml" || true
+        if grep -Fq 'Khata 2X - Personal' "$work/recents.xml"; then
+            echo "::error::The Recents card still includes the full title."
             exit 1
         fi
-    done
+    fi
 fi
 
 echo "Testing a staged update after process restart"
