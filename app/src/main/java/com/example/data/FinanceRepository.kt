@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -59,7 +60,8 @@ class FinanceRepository(
         val path = "users/$uid"
         emitAll(
             usersDoc(uid)
-                .snapshots(MetadataChanges.INCLUDE)
+                .snapshots(MetadataChanges.EXCLUDE)
+                .conflate()
                 .map { snapshot ->
                     snapshot.toObject(
                         UserProfileDoc::class.java,
@@ -79,7 +81,8 @@ class FinanceRepository(
         val path = "users/$uid/transactions"
         emitAll(
             transactionsCol(uid)
-                .snapshots(MetadataChanges.INCLUDE)
+                .snapshots(MetadataChanges.EXCLUDE)
+                .conflate()
                 .map { snapshot ->
                     snapshot.toObjects(
                         TransactionDoc::class.java,
@@ -99,7 +102,8 @@ class FinanceRepository(
         val path = "users/$uid/ledgerEntries"
         emitAll(
             ledgerCol(uid)
-                .snapshots(MetadataChanges.INCLUDE)
+                .snapshots(MetadataChanges.EXCLUDE)
+                .conflate()
                 .map { snapshot ->
                     snapshot.toObjects(
                         LedgerEntryDoc::class.java,

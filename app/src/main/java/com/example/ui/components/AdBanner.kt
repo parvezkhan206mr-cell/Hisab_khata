@@ -31,6 +31,11 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "AdBanner"
 
@@ -45,6 +50,17 @@ fun AdBanner(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        // Keep ad SDK initialization off the authentication and first ledger frame paths.
+        withFrameNanos { }
+        withFrameNanos { }
+        withContext(Dispatchers.IO) {
+            runCatching { MobileAds.initialize(context.applicationContext) {} }
+        }
+        ready = true
+    }
+    if (!ready) return
 
     BoxWithConstraints(
         modifier = modifier

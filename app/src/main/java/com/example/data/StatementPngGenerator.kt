@@ -101,6 +101,13 @@ object StatementPngGenerator {
         TransactionCategory.OTHER to 0xFF64748B.toInt()
     )
 
+    // Render directly at a phone-friendly size, without allocating a full-height
+    // source bitmap plus a scaled copy for long statements.
+    private fun statementBitmap(height: Int): Bitmap {
+        val outputHeight = minOf(height, 4096)
+        return Bitmap.createBitmap(WIDTH * outputHeight / height, outputHeight, Bitmap.Config.ARGB_8888)
+    }
+
     fun renderStatement(
         context: Context,
         data: StatementData,
@@ -129,8 +136,10 @@ object StatementPngGenerator {
                 28 + footerHeight
             ).coerceIn(920, 6200)
 
-        val bitmap = Bitmap.createBitmap(WIDTH, totalHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        val bitmap = statementBitmap(totalHeight)
+        val canvas = Canvas(bitmap).apply {
+            scale(bitmap.width.toFloat() / WIDTH, bitmap.height.toFloat() / totalHeight)
+        }
         canvas.drawColor(COLOR_BG)
 
         drawHeader(
@@ -212,8 +221,10 @@ object StatementPngGenerator {
                 28 + footerHeight
             ).coerceIn(820, 6200)
 
-        val bitmap = Bitmap.createBitmap(WIDTH, totalHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        val bitmap = statementBitmap(totalHeight)
+        val canvas = Canvas(bitmap).apply {
+            scale(bitmap.width.toFloat() / WIDTH, bitmap.height.toFloat() / totalHeight)
+        }
         canvas.drawColor(COLOR_BG)
 
         val title = if (language == AppLanguage.BN) {
@@ -350,23 +361,13 @@ object StatementPngGenerator {
         val safePrefix = fileNamePrefix.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(40)
         val outFile = File(dir, "${safePrefix}_${System.currentTimeMillis()}.png")
         FileOutputStream(outFile).use { stream ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-            stream.flush()
+            StatementDownload.encode(bitmap, stream)
         }
         return FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             outFile
         )
-    }
-
-    fun writeBitmapToUri(context: Context, bitmap: Bitmap, destination: Uri): Result<Unit> = runCatching {
-        context.contentResolver.openOutputStream(destination)?.use { out ->
-            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                "Failed to compress PNG statement"
-            }
-            out.flush()
-        } ?: error("Could not open destination file")
     }
 
     private fun buildAccountLine(data: StatementData, language: AppLanguage): String {
@@ -407,7 +408,8 @@ object StatementPngGenerator {
         val logoBg = RectF(PADDING, 38f, PADDING + 82f, 120f)
         canvas.drawRoundRect(logoBg, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         runCatching {
-            BitmapFactory.decodeResource(context.resources, R.drawable.ic_hisabkhata_logo)
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_hisabkhata_logo,
+                BitmapFactory.Options().apply { inScaled = false; inSampleSize = 4 })
         }.getOrNull()?.let { rawLogo ->
             val pad = 8f
             val dest = RectF(logoBg.left + pad, logoBg.top + pad, logoBg.right - pad, logoBg.bottom - pad)

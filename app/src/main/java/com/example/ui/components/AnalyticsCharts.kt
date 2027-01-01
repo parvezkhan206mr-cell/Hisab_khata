@@ -142,7 +142,7 @@ private fun QuickActionTile(
     Surface(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick)
+            .tapMotion().clickable(onClick = onClick)
             .testTag(testTag),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
@@ -282,7 +282,7 @@ fun MonthlyBudgetCard(
                 TextButton(
                     onClick = onEditBudget,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.testTag("edit_budget_button")
+                    modifier = Modifier.tapMotion().testTag("edit_budget_button")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
@@ -590,7 +590,7 @@ fun SavingsGoalCard(
                 TextButton(
                     onClick = onEditGoal,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.testTag("edit_savings_goal_button")
+                    modifier = Modifier.tapMotion().testTag("edit_savings_goal_button")
                 ) {
                     Text(if (hasGoal) strings.editSavingsGoal else strings.setSavingsGoal)
                 }

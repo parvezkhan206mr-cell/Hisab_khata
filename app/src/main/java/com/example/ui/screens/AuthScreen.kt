@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,12 +41,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import com.example.ui.components.ResourceImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -115,8 +115,8 @@ fun AuthScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
+                        ResourceImage(
+                            id = R.drawable.ic_hisabkhata_logo,
                             contentDescription = strings.appTitle,
                             modifier = Modifier.size(46.dp),
                             contentScale = ContentScale.Fit
@@ -150,8 +150,8 @@ fun AuthScreen(
                     border = BorderStroke(1.dp, extended.cardBorder),
                     color = MaterialTheme.colorScheme.surface
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_ledger_hero_1797390588567),
+                    ResourceImage(
+                        id = R.drawable.img_ledger_hero_1797390588567,
                         contentDescription = strings.appTitle,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -259,7 +259,7 @@ fun AuthScreen(
                         }
                     },
                     enabled = !isLoading,
-                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("email_auth_submit")
+                    modifier = Modifier.tapMotion(!isLoading).fillMaxWidth().height(50.dp).testTag("email_auth_submit")
                 ) {
                     if (pending == AuthAction.EMAIL) AppLoading(28.dp)
                     else Text(if (isEmailSignUp) "Create account with email" else "Sign in with email")
@@ -270,6 +270,7 @@ fun AuthScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
+                        modifier = Modifier.tapMotion(!isLoading),
                         onClick = { isEmailSignUp = !isEmailSignUp; errorMessage = null },
                         enabled = !isLoading
                     ) {
@@ -277,6 +278,7 @@ fun AuthScreen(
                     }
                     if (!isEmailSignUp) {
                         TextButton(
+                            modifier = Modifier.tapMotion(!isLoading),
                             onClick = {
                                 errorMessage = null
                                 if (email.isBlank()) {
@@ -330,7 +332,7 @@ fun AuthScreen(
                         )
                     },
                     enabled = !isLoading,
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion(!isLoading)
                         .fillMaxWidth()
                         .height(54.dp)
                         .testTag("google_sign_in_button"),
@@ -356,7 +358,7 @@ fun AuthScreen(
                 ) {
                     TextButton(
                         onClick = { showPrivacySheet = true },
-                        modifier = Modifier.testTag("auth_privacy_policy_button")
+                        modifier = Modifier.tapMotion().testTag("auth_privacy_policy_button")
                     ) {
                         Text(
                             text = strings.privacyPolicyLink,

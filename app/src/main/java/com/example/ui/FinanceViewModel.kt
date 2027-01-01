@@ -27,6 +27,9 @@ import com.example.model.settlementEntryId
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -127,8 +130,7 @@ enum class StatusFeedback {
     DATA_CLEARED,
     SYNC_SUCCESS,
     BACKUP_EXPORTED,
-    BACKUP_RESTORED,
-    PNG_EXPORTED
+    BACKUP_RESTORED
 }
 
 /** Keep searches and period choices private to each book for this signed-in session. */
@@ -231,7 +233,7 @@ class FinanceViewModel(
         val allLedgerEntries = (ledgerState as? UiState.Success)?.data.orEmpty()
 
         UiState.Success(DashboardCalculator.build(profile, allTransactions, allLedgerEntries, prefs))
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).conflate().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = UiState.Loading
@@ -248,6 +250,7 @@ class FinanceViewModel(
 
     private fun <T> Flow<T>.toUiState(label: String): Flow<UiState<T>> =
         this.map<T, UiState<T>> { UiState.Success(it) }
+            .flowOn(Dispatchers.Default)
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
                     .filterIsInstance<FirebaseFirestoreException>()
@@ -570,10 +573,6 @@ class FinanceViewModel(
 
     fun notifyBackupExported() {
         _feedback.value = StatusFeedback.BACKUP_EXPORTED
-    }
-
-    fun notifyPngExported() {
-        _feedback.value = StatusFeedback.PNG_EXPORTED
     }
 
     fun notifyBackupError(message: String) {

@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,10 +65,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import com.example.ui.components.ResourceImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,6 +149,7 @@ fun SettingsSheet(
             text = { Text(strings.clearAllConfirmMessage) },
             confirmButton = {
                 Button(
+                    modifier = Modifier.tapMotion(),
                     onClick = {
                         confirmClear = false
                         onClearBook()
@@ -157,7 +158,7 @@ fun SettingsSheet(
                 ) { Text(strings.confirm) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text(strings.cancel) }
+                TextButton(modifier = Modifier.tapMotion(), onClick = { confirmClear = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -169,6 +170,7 @@ fun SettingsSheet(
             text = { Text(strings.deleteAccountConfirmMessage) },
             confirmButton = {
                 Button(
+                    modifier = Modifier.tapMotion(),
                     onClick = {
                         confirmDeleteAccount = false
                         onDeleteAccountData()
@@ -177,7 +179,7 @@ fun SettingsSheet(
                 ) { Text(strings.delete) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDeleteAccount = false }) { Text(strings.cancel) }
+                TextButton(modifier = Modifier.tapMotion(), onClick = { confirmDeleteAccount = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -198,8 +200,8 @@ fun SettingsSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_hisabkhata_logo),
+                ResourceImage(
+                    id = R.drawable.ic_hisabkhata_logo,
                     contentDescription = strings.appTitle,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.size(32.dp)
@@ -227,7 +229,7 @@ fun SettingsSheet(
                     singleLine = true,
                     trailingIcon = {
                         if (draft != businessName) {
-                            TextButton(onClick = { draft = draft.trim(); onSaveBusinessName(draft) }) { Text(strings.confirm) }
+                            TextButton(modifier = Modifier.tapMotion(), onClick = { draft = draft.trim(); onSaveBusinessName(draft) }) { Text(strings.confirm) }
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("business_name")
@@ -327,7 +329,7 @@ fun SettingsSheet(
                             onClick = onSyncNow,
                             enabled = !isSyncing && !isBusy,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("sync_now_button")
+                            modifier = Modifier.tapMotion(!isSyncing && !isBusy).testTag("sync_now_button")
                         ) {
                             if (isSyncing) {
                                 AppLoading(22.dp)
@@ -355,7 +357,7 @@ fun SettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.large)
-                    .clickable(onClick = onOpenReferral)
+                    .tapMotion().clickable(onClick = onOpenReferral)
                     .testTag("open_referral_button")
             ) {
                 Row(
@@ -433,7 +435,7 @@ fun SettingsSheet(
                     OutlinedButton(
                         onClick = onExportBackup,
                         enabled = !isBusy && (transactionsCount > 0 || ledgerEntriesCount > 0),
-                        modifier = Modifier
+                        modifier = Modifier.tapMotion(!isBusy && (transactionsCount > 0 || ledgerEntriesCount > 0))
                             .weight(1f)
                             .testTag("export_backup_button"),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
@@ -454,7 +456,7 @@ fun SettingsSheet(
                     OutlinedButton(
                         onClick = onRestoreBackup,
                         enabled = !isBusy,
-                        modifier = Modifier
+                        modifier = Modifier.tapMotion(!isBusy)
                             .weight(1f)
                             .testTag("restore_backup_button"),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
@@ -481,7 +483,7 @@ fun SettingsSheet(
                 FilledTonalButton(
                     onClick = onOpenStatement,
                     enabled = !isBusy,
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion(!isBusy)
                         .fillMaxWidth()
                         .testTag("open_statement_settings_button")
                 ) {
@@ -516,16 +518,19 @@ fun SettingsSheet(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = themeMode == AppThemeMode.SYSTEM,
                         onClick = { onSelectThemeMode(AppThemeMode.SYSTEM) },
                         label = { Text(strings.themeSystem) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = themeMode == AppThemeMode.LIGHT,
                         onClick = { onSelectThemeMode(AppThemeMode.LIGHT) },
                         label = { Text(strings.themeLight) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = themeMode == AppThemeMode.DARK,
                         onClick = { onSelectThemeMode(AppThemeMode.DARK) },
                         label = { Text(strings.themeDark) }
@@ -533,7 +538,7 @@ fun SettingsSheet(
                 }
                 OutlinedButton(
                     onClick = onEditBudget,
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion()
                         .fillMaxWidth()
                         .testTag("settings_budget_button")
                 ) {
@@ -559,7 +564,7 @@ fun SettingsSheet(
                 }
                 OutlinedButton(
                     onClick = onEditSavingsGoal,
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion()
                         .fillMaxWidth()
                         .testTag("settings_savings_goal_button")
                 ) {
@@ -620,14 +625,14 @@ fun SettingsSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(
                                 onClick = onSetupOrChangePin,
-                                modifier = Modifier.testTag("settings_pin_setup_button")
+                                modifier = Modifier.tapMotion().testTag("settings_pin_setup_button")
                             ) {
                                 Text(if (pinLockEnabled) strings.changePinButton else strings.enablePinButton)
                             }
                             if (pinLockEnabled) {
                                 OutlinedButton(
                                     onClick = onDisablePin,
-                                    modifier = Modifier.testTag("settings_pin_disable_button")
+                                    modifier = Modifier.tapMotion().testTag("settings_pin_disable_button")
                                 ) {
                                     Text(strings.disablePinButton)
                                 }
@@ -679,7 +684,7 @@ fun SettingsSheet(
                             Switch(
                                 checked = notificationsEnabled,
                                 onCheckedChange = onToggleNotifications,
-                                modifier = Modifier.testTag("daily_reminder_switch")
+                                modifier = Modifier.tapMotion().testTag("daily_reminder_switch")
                             )
                         }
                         if (notificationsEnabled) {
@@ -689,6 +694,7 @@ fun SettingsSheet(
                             ) {
                                 listOf(8 to "8 AM", 12 to "12 PM", 18 to "6 PM", 20 to "8 PM", 21 to "9 PM").forEach { (hour, label) ->
                                     FilterChip(
+                                        modifier = Modifier.tapMotion(),
                                         selected = reminderHour == hour,
                                         onClick = { onSelectReminderHour(hour) },
                                         label = { Text(localizeDigits(label, language)) }
@@ -710,11 +716,13 @@ fun SettingsSheet(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = language == AppLanguage.EN,
                         onClick = { if (language != AppLanguage.EN) onToggleLanguage() },
                         label = { Text("English") }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = language == AppLanguage.BN,
                         onClick = { if (language != AppLanguage.BN) onToggleLanguage() },
                         label = { Text("বাংলা (Bangla)") }
@@ -734,6 +742,7 @@ fun SettingsSheet(
                 ) {
                     AppCurrency.entries.forEach { item ->
                         FilterChip(
+                            modifier = Modifier.tapMotion(),
                             selected = currency == item,
                             onClick = { onSelectCurrency(item) },
                             label = {
@@ -778,7 +787,7 @@ fun SettingsSheet(
                 }
                 TextButton(
                     onClick = onOpenPrivacyPolicy,
-                    modifier = Modifier.testTag("view_privacy_button")
+                    modifier = Modifier.tapMotion().testTag("view_privacy_button")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.PrivacyTip,
@@ -803,7 +812,7 @@ fun SettingsSheet(
                     enabled = !isBusy,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = extended.expense),
                     border = BorderStroke(1.dp, extended.expense.copy(alpha = 0.5f)),
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion(!isBusy)
                         .fillMaxWidth()
                         .testTag("clear_all_data_button")
                 ) {
@@ -816,7 +825,7 @@ fun SettingsSheet(
                     enabled = !isBusy,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = extended.expense),
                     border = BorderStroke(1.dp, extended.expense.copy(alpha = 0.65f)),
-                    modifier = Modifier
+                    modifier = Modifier.tapMotion(!isBusy)
                         .fillMaxWidth()
                         .testTag("delete_account_data_button")
                 ) {
@@ -887,7 +896,7 @@ fun SettingsSheet(
                             },
                             enabled = !updateState.isChecking && !updateState.isDownloading && !updateState.isInstalling,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("check_updates_button")
+                            modifier = Modifier.tapMotion(!updateState.isChecking && !updateState.isDownloading && !updateState.isInstalling).testTag("check_updates_button")
                         ) {
                             if (updateState.isChecking) {
                                 AppLoading(22.dp)
@@ -921,7 +930,7 @@ fun SettingsSheet(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ),
-                modifier = Modifier
+                modifier = Modifier.tapMotion()
                     .fillMaxWidth()
                     .testTag("sign_out_button")
             ) {

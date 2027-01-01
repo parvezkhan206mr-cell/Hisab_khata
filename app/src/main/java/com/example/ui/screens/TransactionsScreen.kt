@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,7 @@ fun TransactionsScreen(
             onDismissRequest = { showDateRangeDialog = false },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.tapMotion(pickerState.selectedStartDateMillis != null),
                     onClick = {
                         val start = pickerState.selectedStartDateMillis
                         val end = pickerState.selectedEndDateMillis ?: start
@@ -108,7 +110,7 @@ fun TransactionsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDateRangeDialog = false }) {
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDateRangeDialog = false }) {
                     Text(strings.cancel)
                 }
             }
@@ -157,7 +159,7 @@ fun TransactionsScreen(
                         },
                         trailingIcon = {
                             if (filters.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
+                                IconButton(modifier = Modifier.tapMotion(), onClick = { onSearchChange("") }) {
                                     Icon(Icons.Outlined.Close, contentDescription = strings.clearFilters)
                                 }
                             }
@@ -182,7 +184,7 @@ fun TransactionsScreen(
                         },
                         border = BorderStroke(1.dp, extended.cardBorder),
                         onClick = { showMoreFilters = !showMoreFilters },
-                        modifier = Modifier.testTag("toggle_more_filters_button")
+                        modifier = Modifier.tapMotion().testTag("toggle_more_filters_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FilterList,
@@ -206,11 +208,13 @@ fun TransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = filters.typeFilter == null,
                         onClick = { onTypeFilterChange(null) },
                         label = { Text(strings.all) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = filters.typeFilter == TransactionType.INCOME,
                         onClick = {
                             onTypeFilterChange(
@@ -220,6 +224,7 @@ fun TransactionsScreen(
                         label = { Text(strings.incomeShort) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = filters.typeFilter == TransactionType.EXPENSE,
                         onClick = {
                             onTypeFilterChange(
@@ -252,6 +257,7 @@ fun TransactionsScreen(
                         onClick = { onDatePresetChange(DateRangePreset.ALL_TIME) }
                     )
                     FilterChip(
+                        modifier = Modifier.tapMotion(),
                         selected = filters.dateRangePreset == DateRangePreset.CUSTOM,
                         onClick = { showDateRangeDialog = true },
                         leadingIcon = {
@@ -292,6 +298,7 @@ fun TransactionsScreen(
                         )
                         PaymentMethod.entries.forEach { method ->
                             FilterChip(
+                                modifier = Modifier.tapMotion(),
                                 selected = filters.paymentFilter == method,
                                 onClick = {
                                     onPaymentFilterChange(
@@ -324,6 +331,7 @@ fun TransactionsScreen(
                         }
                         categories.forEach { cat ->
                             FilterChip(
+                                modifier = Modifier.tapMotion(),
                                 selected = filters.categoryFilter == cat,
                                 onClick = {
                                     onCategoryFilterChange(
@@ -374,7 +382,7 @@ fun TransactionsScreen(
                                 TextButton(
                                     onClick = onClearFilters,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier.testTag("clear_filters_button")
+                                    modifier = Modifier.tapMotion().testTag("clear_filters_button")
                                 ) {
                                     Text(strings.clearFilters)
                                 }
@@ -430,6 +438,7 @@ private fun DatePresetChip(
     onClick: () -> Unit
 ) {
     FilterChip(
+        modifier = Modifier.tapMotion(),
         selected = selected,
         onClick = onClick,
         label = { Text(label) }

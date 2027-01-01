@@ -40,7 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.tapMotion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -90,6 +91,7 @@ fun StatementSheet(
     strings: AppStrings,
     language: AppLanguage,
     currency: AppCurrency,
+    saving: Boolean,
     onSavePng: (Bitmap, String) -> Unit,
     onSharePng: (Bitmap, String) -> Unit,
     onDismiss: () -> Unit
@@ -140,72 +142,72 @@ fun StatementSheet(
         }
     }
 
-    val statementData = remember(transactions, accountName, accountEmail, rangeStart, rangeEnd, totalReceivable, totalPayable, scope, rangeLabel, titleLabel) {
-        var opening = 0.0
-        val openingAcc = MoneyMath.Accumulator()
-        val openingExpAcc = MoneyMath.Accumulator()
-        val incomeAcc = MoneyMath.Accumulator()
-        val expenseAcc = MoneyMath.Accumulator()
-        val catAcc = mutableMapOf<TransactionCategory, MoneyMath.Accumulator>()
-        val scoped = mutableListOf<TransactionDoc>()
+    // A changed range/book must never expose the previous preview to Save or Share.
+    val request = remember(transactions, accountName, accountEmail, rangeStart, rangeEnd,
+        totalReceivable, totalPayable, scope, rangeLabel, titleLabel, language, currency) { Any() }
+    var previewBitmap by remember(request) { mutableStateOf<Bitmap?>(null) }
+    var rendering by remember(request) { mutableStateOf(true) }
 
-        for (tx in transactions) {
-            if (tx.parsedScope() != scope) continue
-            val isIncome = tx.parsedType() == TransactionType.INCOME
-            when {
-                tx.dateMillis < rangeStart -> {
-                    if (isIncome) openingAcc.add(tx.amount) else openingExpAcc.add(tx.amount)
-                }
-                tx.dateMillis in rangeStart..rangeEnd -> {
-                    scoped.add(tx)
-                    if (isIncome) {
-                        incomeAcc.add(tx.amount)
-                    } else {
-                        expenseAcc.add(tx.amount)
-                        catAcc.getOrPut(tx.parsedCategory()) { MoneyMath.Accumulator() }.add(tx.amount)
+    LaunchedEffect(request) {
+        try {
+            previewBitmap = withContext(Dispatchers.Default) {
+                val openingAcc = MoneyMath.Accumulator()
+                val openingExpAcc = MoneyMath.Accumulator()
+                val incomeAcc = MoneyMath.Accumulator()
+                val expenseAcc = MoneyMath.Accumulator()
+                val catAcc = mutableMapOf<TransactionCategory, MoneyMath.Accumulator>()
+                val scoped = mutableListOf<TransactionDoc>()
+
+                for (tx in transactions) {
+                    if (tx.parsedScope() != scope) continue
+                    val isIncome = tx.parsedType() == TransactionType.INCOME
+                    when {
+                        tx.dateMillis < rangeStart -> {
+                            if (isIncome) openingAcc.add(tx.amount) else openingExpAcc.add(tx.amount)
+                        }
+                        tx.dateMillis in rangeStart..rangeEnd -> {
+                            scoped.add(tx)
+                            if (isIncome) {
+                                incomeAcc.add(tx.amount)
+                            } else {
+                                expenseAcc.add(tx.amount)
+                                catAcc.getOrPut(tx.parsedCategory()) { MoneyMath.Accumulator() }.add(tx.amount)
+                            }
+                        }
                     }
                 }
+                val opening = MoneyMath.subtract(openingAcc.value(), openingExpAcc.value())
+                val inc = incomeAcc.value()
+                val exp = expenseAcc.value()
+                val closing = MoneyMath.subtract(MoneyMath.add(opening, inc), exp)
+                val categories = catAcc.entries
+                    .map { it.key to it.value.value() }
+                    .sortedByDescending { it.second }
+
+                val statementData = StatementData(
+                    title = titleLabel,
+                    dateRangeLabel = rangeLabel,
+                    accountName = accountName,
+                    accountEmail = accountEmail,
+                    scope = scope,
+                    openingBalance = opening,
+                    totalIncome = inc,
+                    totalExpense = exp,
+                    closingBalance = closing,
+                    totalReceivable = totalReceivable,
+                    totalPayable = totalPayable,
+                    categoryBreakdown = categories,
+                    transactions = scoped.sortedByDescending { it.dateMillis }
+                )
+                StatementPngGenerator.renderStatement(context, statementData, strings, language, currency)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            previewBitmap = null
+        } finally {
+            rendering = false
         }
-        opening = MoneyMath.subtract(openingAcc.value(), openingExpAcc.value())
-        val inc = incomeAcc.value()
-        val exp = expenseAcc.value()
-        val closing = MoneyMath.subtract(MoneyMath.add(opening, inc), exp)
-        val categories = catAcc.entries
-            .map { it.key to it.value.value() }
-            .sortedByDescending { it.second }
-
-        StatementData(
-            title = titleLabel,
-            dateRangeLabel = rangeLabel,
-            accountName = accountName,
-            accountEmail = accountEmail,
-            scope = scope,
-            openingBalance = opening,
-            totalIncome = inc,
-            totalExpense = exp,
-            closingBalance = closing,
-            totalReceivable = totalReceivable,
-            totalPayable = totalPayable,
-            categoryBreakdown = categories,
-            transactions = scoped.sortedByDescending { it.dateMillis }
-        )
-    }
-
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var rendering by remember { mutableStateOf(true) }
-
-    LaunchedEffect(statementData, language, currency) {
-        rendering = true
-        val generated = withContext(Dispatchers.Default) {
-            StatementPngGenerator.renderStatement(context, statementData, strings, language, currency)
-        }
-        previewBitmap = generated
-        rendering = false
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { previewBitmap = null }
     }
 
     val filePrefix = "HisabKhata_${period.name.lowercase()}_${scope.name.lowercase()}"
@@ -239,7 +241,7 @@ fun StatementSheet(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(modifier = Modifier.tapMotion(), onClick = onDismiss) {
                     Icon(Icons.Outlined.Close, contentDescription = strings.cancel)
                 }
             }
@@ -254,19 +256,19 @@ fun StatementSheet(
                     selected = period == StatementPeriod.DAILY,
                     onClick = { period = StatementPeriod.DAILY },
                     label = { Text(strings.statementDaily) },
-                    modifier = Modifier.testTag("statement_period_daily")
+                    modifier = Modifier.tapMotion().testTag("statement_period_daily")
                 )
                 FilterChip(
                     selected = period == StatementPeriod.WEEKLY,
                     onClick = { period = StatementPeriod.WEEKLY },
                     label = { Text(strings.statementWeekly) },
-                    modifier = Modifier.testTag("statement_period_weekly")
+                    modifier = Modifier.tapMotion().testTag("statement_period_weekly")
                 )
                 FilterChip(
                     selected = period == StatementPeriod.MONTHLY,
                     onClick = { period = StatementPeriod.MONTHLY },
                     label = { Text(strings.statementMonthly) },
-                    modifier = Modifier.testTag("statement_period_monthly")
+                    modifier = Modifier.tapMotion().testTag("statement_period_monthly")
                 )
                 FilterChip(
                     selected = period == StatementPeriod.CUSTOM,
@@ -282,7 +284,7 @@ fun StatementSheet(
                         )
                     },
                     label = { Text(strings.customRange) },
-                    modifier = Modifier.testTag("statement_period_custom")
+                    modifier = Modifier.tapMotion().testTag("statement_period_custom")
                 )
             }
 
@@ -294,7 +296,11 @@ fun StatementSheet(
                 border = BorderStroke(1.dp, LocalLedgerColors.current.cardBorder),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
             ) {
-                if (rendering || previewBitmap == null) {
+                if (!rendering && previewBitmap == null) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        Text(strings.pngExportError)
+                    }
+                } else if (rendering || saving) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -338,8 +344,8 @@ fun StatementSheet(
             ) {
                 OutlinedButton(
                     onClick = { previewBitmap?.let { onSavePng(it, filePrefix) } },
-                    enabled = previewBitmap != null && !rendering,
-                    modifier = Modifier
+                    enabled = previewBitmap != null && !rendering && !saving,
+                    modifier = Modifier.tapMotion(previewBitmap != null && !rendering && !saving)
                         .weight(1f)
                         .testTag("save_statement_png_button")
                 ) {
@@ -349,8 +355,8 @@ fun StatementSheet(
                 }
                 Button(
                     onClick = { previewBitmap?.let { onSharePng(it, filePrefix) } },
-                    enabled = previewBitmap != null && !rendering,
-                    modifier = Modifier
+                    enabled = previewBitmap != null && !rendering && !saving,
+                    modifier = Modifier.tapMotion(previewBitmap != null && !rendering && !saving)
                         .weight(1f)
                         .testTag("share_statement_png_button")
                 ) {
@@ -371,6 +377,7 @@ fun StatementSheet(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.tapMotion(),
                     onClick = {
                         val s = pickerState.selectedStartDateMillis
                         val e = pickerState.selectedEndDateMillis
@@ -383,7 +390,7 @@ fun StatementSheet(
                 ) { Text(strings.apply) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(strings.cancel) }
+                TextButton(modifier = Modifier.tapMotion(), onClick = { showDatePicker = false }) { Text(strings.cancel) }
             }
         ) {
             DateRangePicker(state = pickerState, modifier = Modifier.height(420.dp))
